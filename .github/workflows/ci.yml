@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore MotionStudio.slnx
+
+      - name: Build (Release)
+        run: dotnet build MotionStudio.slnx -c Release --no-restore
+
+      - name: Run tests
+        run: dotnet test MotionStudio.slnx -c Release --no-build --verbosity normal
+
+      - name: Publish Linux (x64)
+        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r linux-x64 --self-contained false -o publish/linux-x64 --no-restore
+
+      - name: Publish Windows (x64)
+        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r win-x64 --self-contained false -o publish/win-x64 --no-restore
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: overaffects-build-${{ runner.os }}
+          path: |
+            publish/linux-x64/**
+            publish/win-x64/**
+          retention-days: 7
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build (Release)
+        run: dotnet build MotionStudio.slnx -c Release
+
+      - name: Run tests
+        run: dotnet test MotionStudio.slnx -c Release --no-build
+
+      - name: Publish Windows (x64)
+        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r win-x64 --self-contained false -o publish/win-x64
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: overaffects-windows
+          path: publish/win-x64/**
+          retention-days: 7

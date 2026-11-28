@@ -1,0 +1,151 @@
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      upload_url: ${{ steps.create_release.outputs.upload_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore MotionStudio.slnx
+
+      - name: Build (Release)
+        run: dotnet build MotionStudio.slnx -c Release --no-restore
+
+      - name: Run tests
+        run: dotnet test MotionStudio.slnx -c Release --no-build --verbosity normal
+
+      - name: Publish Linux (x64)
+        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r linux-x64 --self-contained false -o publish/linux-x64 --no-restore
+
+      - name: Publish Windows (x64)
+        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r win-x64 --self-contained false -o publish/win-x64 --no-restore
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: OverAffects ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Windows build
+        uses: softprops/action-gh-release@v1
+        with:
+          files: publish/win-x64/MotionStudio.App.exe
+          tag_name: ${{ github.ref_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Linux build
+        uses: softprops/action-gh-release@v1
+        with:
+          files: publish/linux-x64/MotionStudio.App
+          tag_name: ${{ github.ref_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ---- プラットフォーム固有パッケージ（ベストエフォート）----
+      # リリース署名鍵は GitHub Secrets に登録しておくこと：
+      #   ANDROID_KEYSTORE_BASE64, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS
+
+      - name: Install Android workload (APK ビルド用)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: dotnet workload install android
+
+      - name: Build Android APK (署名付き)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -f net10.0-android -o publish/android --no-restore \
+            /p:AndroidKeyStore=true \
+            /p:AndroidSigningKeyStore="$PWD/release.keystore" \
+            /p:AndroidSigningKeyPassword="${{ secrets.ANDROID_KEY_PASSWORD }}" \
+            /p:AndroidSigningKeyAlias="${{ secrets.ANDROID_KEY_ALIAS }}"
+        continue-on-error: true
+
+      - name: Upload APK
+        if: ${{ always() && secrets.ANDROID_KEYSTORE_BASE64 != '' && success() || failure() }}
+        uses: softprops/action-gh-release@v1
+        with:
+          files: publish/android/*.apk
+          tag_name: ${{ github.ref_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+      - name: Build Debian package (.deb)
+        run: |
+          mkdir -p deb/usr/local/bin deb/DEBIAN
+          cp -r publish/linux-x64/* deb/usr/local/bin/
+          cat > deb/DEBIAN/control <<EOF
+          Package: overaffects
+          Version: ${{ github.ref_name }}
+          Section: video
+          Priority: optional
+          Architecture: amd64
+          Maintainer: OverAffects Team <overaffects@example.com>
+          Description: Cross-platform motion graphics editor (After Effects-like)
+          EOF
+          chmod 755 deb/usr/local/bin/MotionStudio.App
+          dpkg-deb --build deb overaffects_${{ github.ref_name }}_amd64.deb
+        continue-on-error: true
+
+      - name: Upload Debian package
+        uses: softprops/action-gh-release@v1
+        with:
+          files: overaffects_*.deb
+          tag_name: ${{ github.ref_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+      - name: Build AppImage
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/meta
+          cp -r publish/linux-x64/* AppDir/usr/bin/
+          cat > AppDir/meta/overaffects.desktop <<EOF
+          [Desktop Entry]
+          Name=OverAffects
+          Exec=MotionStudio.App
+          Icon=overaffects
+          Type=Application
+          Categories=Video;AudioVideo;
+          EOF
+          wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
+          chmod +x appimagetool
+          ./appimagetool AppDir OverAffects-${{ github.ref_name }}-x86_64.AppImage
+        continue-on-error: true
+
+      - name: Upload AppImage
+        uses: softprops/action-gh-release@v1
+        with:
+          files: OverAffects-*.AppImage
+          tag_name: ${{ github.ref_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+      - name: Build Flatpak
+        run: |
+          echo "Flatpak ビルドには flatpak-builder とランタイムが必要です。本ランナーでは未インストールのためスキップします。"
+        continue-on-error: true

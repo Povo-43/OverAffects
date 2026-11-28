@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="400"
+             x:DataType="vm:CompositionViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.effects-title">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="8,8,8,4" />
+        </Style>
+        <Style Selector="TextBlock.effects-label">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="8,8,8,2" />
+        </Style>
+        <Style Selector="Button.add-effect-button">
+            <Setter Property="Margin" Value="8,4" />
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel Margin="4" Spacing="4">
+            <TextBlock Classes="effects-title" Text="エフェクト" />
+
+            <TextBlock Classes="effects-label" Text="利用可能エフェクト" />
+            <StackPanel Orientation="Vertical" Spacing="4" Margin="8,0,8,0">
+                <Button Classes="add-effect-button" Content="ぼかし (Gaussian Blur)" />
+                <Button Classes="add-effect-button" Content="グロー (Glow)" />
+                <Button Classes="add-effect-button" Content="ドロップシャドウ" />
+                <Button Classes="add-effect-button" Content="色補正" />
+                <Button Classes="add-effect-button" Content="明るさ/コントラスト" />
+                <Button Classes="add-effect-button" Content="彩度" />
+                <Button Classes="add-effect-button" Content="ノイズ" />
+                <Button Classes="add-effect-button" Content="変位マップ" />
+            </StackPanel>
+
+            <TextBlock Classes="effects-label" Text="レイヤー別エフェクト" Margin="0,16,0,0" />
+            <TextBlock Text="{Binding ActiveComposition.Layers.Count, StringFormat='レイヤー数 {0}'}" Foreground="{StaticResource TextSecondary}" Margin="8,2" />
+            <TextBlock Text="エフェクトの追加・有効/無効はレイヤー選択時にインスペクターから行います。"
+                       Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

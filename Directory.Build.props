@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RootNamespace>MotionStudio</RootNamespace>
+    <AnalysisLevel>latest-Recommended</AnalysisLevel>
+  </PropertyGroup>
+
+  <!-- 共通 NuGet ソース設定 -->
+  <ItemGroup Condition="'$(RestoreSources)' == ''">
+    <PackageSource Include="https://api.nuget.org/v3/index.json">
+      <Key>nuget.org</Key>
+    </PackageSource>
+  </ItemGroup>
+</Project>

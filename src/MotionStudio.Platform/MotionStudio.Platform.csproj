@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>MotionStudio.Platform</RootNamespace>
+    <AssemblyName>MotionStudio.Platform</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../MotionStudio.Core/MotionStudio.Core.csproj" />
+  </ItemGroup>
+
+  <!-- プラットフォーム固有パッケージは条件付きで追加 -->
+  <!-- Android: 条件付きで $(TargetFramework) 含 'android' の場合 Avalonia.Android 等を参照 -->
+
+</Project>

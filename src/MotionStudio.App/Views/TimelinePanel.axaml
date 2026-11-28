@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="220"
+             x:DataType="vm:TimelineViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.time-label">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="10" />
+        </Style>
+        <Style Selector="Rectangle.playhead">
+            <Setter Property="Fill" Value="{StaticResource PlayheadColor}" />
+            <Setter Property="Width" Value="2" />
+        </Style>
+        <Style Selector="Button.timeline-button">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="CornerRadius" Value="2" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel LastChildFill="True">
+        <!-- 再生コントロール -->
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="6"
+                    Background="{StaticResource HeaderBackground}">
+            <Button Classes="timeline-button" Content="■" Command="{Binding StopCommand}" Width="30" />
+            <Button Classes="timeline-button" Content="‖" Command="{Binding PauseCommand}" Width="30" />
+            <Button Classes="timeline-button" Content="▶" Command="{Binding PlayCommand}" Width="30" />
+            <Button Classes="timeline-button" Content="◀1F" Command="{Binding PreviousFrameCommand}" Width="40" />
+            <Button Classes="timeline-button" Content="1F▶" Command="{Binding NextFrameCommand}" Width="40" />
+            <Separator VerticalAlignment="Center" Margin="6,0" />
+            <TextBlock Text="時間:" Foreground="{StaticResource TextSecondary}" FontSize="11" Margin="0,0,4,0" />
+            <TextBlock Text="{Binding CurrentTimeSeconds, StringFormat='{}{0:F3} s'}" Foreground="{StaticResource TextPrimary}" FontSize="11" />
+            <TextBlock Text="/" Foreground="{StaticResource TextSecondary}" Margin="4,0,2,0" FontSize="11" />
+            <TextBlock Text="{Binding DurationSeconds, StringFormat='{}{0:F3} s'}" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+            <TextBlock Text="{Binding IsPlaying, StringFormat='  [再生中:{0}]'}" Foreground="{StaticResource Accent}" FontSize="10" FontWeight="Bold" />
+        </StackPanel>
+
+        <!-- タイムライン本体 -->
+        <ScrollViewer x:Name="TimelineScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+            <Canvas Background="{StaticResource TimelineBackground}"
+                    Width="{Binding RulerWidth}" Height="500">
+                <!-- プレイヘッド -->
+                <Rectangle Classes="playhead" Height="500" Canvas.Left="{Binding PlayheadX}" Canvas.Top="0" />
+            </Canvas>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

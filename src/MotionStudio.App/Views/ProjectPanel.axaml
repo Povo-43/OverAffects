@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="260" d:DesignHeight="400"
+             x:DataType="vm:ProjectViewModel"
+             x:Class="MotionStudio.App.Views.ProjectPanel">
+
+    <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Top" Classes="panel-title" Text="プロジェクト" />
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="8" Spacing="6">
+            <Button Classes="panel-button" Content="_新規コンポジション" Click="OnNewComposition" />
+            <Button Classes="panel-button" Content="_画像を読み込み" Click="OnImportImage" />
+        </StackPanel>
+
+        <ScrollViewer>
+            <StackPanel Margin="8" Spacing="4">
+                <TextBlock Classes="panel-label" Text="コンポジション" />
+                <TextBlock Text="{Binding Compositions.Count}" Foreground="{StaticResource TextSecondary}" Margin="8,2" />
+
+                <TextBlock Classes="panel-label" Text="メディア" Margin="0,12,0,0" />
+                <TextBlock Text="{Binding MediaSources.Count}" Foreground="{StaticResource TextSecondary}" Margin="8,2" />
+
+                <TextBlock Classes="panel-label" Text="プロパティ" Margin="0,16,0,0" />
+                <StackPanel Margin="4,2">
+                    <TextBlock Text="名前:" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                    <TextBox Text="{Binding Name, Mode=TwoWay}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

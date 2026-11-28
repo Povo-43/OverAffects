@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>MotionStudio.Core</RootNamespace>
+    <AssemblyName>MotionStudio.Core</AssemblyName>
+    <!-- UI フレームワークやプラットフォーム固有コードに依存させない -->
+  </PropertyGroup>
+
+</Project>

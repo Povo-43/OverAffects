@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MotionStudio.App/MotionStudio.App.csproj" />
+    <Project Path="src/MotionStudio.Core/MotionStudio.Core.csproj" />
+    <Project Path="src/MotionStudio.Media/MotionStudio.Media.csproj" />
+    <Project Path="src/MotionStudio.Platform/MotionStudio.Platform.csproj" />
+    <Project Path="src/MotionStudio.Rendering/MotionStudio.Rendering.csproj" />
+    <Project Path="src/MotionStudio.Storage/MotionStudio.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MotionStudio.Core.Tests/MotionStudio.Core.Tests.csproj" />
+    <Project Path="tests/MotionStudio.Rendering.Tests/MotionStudio.Rendering.Tests.csproj" />
+  </Folder>
+</Solution>

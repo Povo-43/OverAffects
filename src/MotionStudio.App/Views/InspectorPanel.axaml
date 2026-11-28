@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="300"
+             x:DataType="vm:InspectorViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.inspector-title">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="8,8,8,4" />
+        </Style>
+        <Style Selector="TextBlock.inspector-label">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="8,6,8,2" />
+        </Style>
+        <Style Selector="TextBox.inspector-input">
+            <Setter Property="Margin" Value="8,2" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="Background" Value="#2A2A2A" />
+            <Setter Property="BorderBrush" Value="{StaticResource PanelBorder}" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel Margin="4" Spacing="4">
+            <TextBlock Classes="inspector-title" Text="インスペクター" />
+
+            <TextBlock Classes="inspector-label" Text="選択レイヤー" />
+            <TextBlock Text="{Binding SelectedLayerName}" Foreground="{StaticResource TextPrimary}" Margin="8,2,8,8" />
+
+            <TextBlock Classes="inspector-label" Text="トランスフォーム" />
+
+            <TextBlock Classes="inspector-label" Text="位置 X" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.PositionX, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="位置 Y" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.PositionY, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="スケール X" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.ScaleX, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="スケール Y" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.ScaleY, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="回転 (deg)" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.Rotation, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="アンカー X" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.AnchorX, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="アンカー Y" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.AnchorY, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="不透明度" />
+            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.Opacity, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="タイミング" />
+            <TextBlock Text="{Binding SelectedLayer.StartTime, StringFormat='開始: {0:F3} s'}" Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11" />
+            <TextBlock Text="{Binding SelectedLayer.EndTime, StringFormat='終了: {0:F3} s'}" Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11" />
+
+            <TextBlock Classes="inspector-label" Text="レイヤー種別" />
+            <TextBlock Text="{Binding SelectedLayer.Type}" Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

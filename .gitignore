@@ -1,0 +1,86 @@
+# =================
+# .NET / dotnet
+# =================
+bin/
+obj/
+*.user
+*.userosscache
+*.sln.docstates
+*.dotsettings.user
+[Pp]ackages/
+*.nupkg
+[Pp]ackaged
+project.lock.json
+project.fragment.lock.json
+artifacts/
+**/ProjectAssets.json
+**/*.cache
+*.csproj.FileListAbsolute.txt
+
+# =================
+# Avalonia
+# =================
+*.xaml.g.cs
+*.axaml.g.cs
+
+# =================
+# Visual Studio / Rider / VS Code
+# =================
+.vs/
+.idea/
+*.suo
+*.ntvs* natre
+*.ncb
+*.vcxproj
+*.vcxproj.filters
+*.opendb
+*.swp
+*.swo
+*.DS_Store
+.vscode/
+
+# =================
+# Build outputs / installers
+# =================
+publish/
+Installers/
+*.msi
+*.exe
+*.deb
+*.rpm
+*.AppImage
+*.flatpakref
+*.flatpak
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pfx
+signing-key*
+
+# =================
+# macOS / iOS / Android
+# =================
+*.app/
+*.dSYM/
+android/
+gradlew
+gradle/
+local.properties
+*.iml
+.gradlew
+**/build/
+**/intermediates/
+**/generated/
+
+# =================
+# Misc
+# =================
+*.log
+*.tmp
+*.temp
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
