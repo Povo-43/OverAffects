@@ -446,10 +446,20 @@ public partial class InspectorViewModel : ObservableObject
     public bool AnchorYHasKey => HasKey("Transform.AnchorPoint.Y");
     public bool OpacityHasKey => HasKey("Transform.Opacity");
 
-    partial void OnPlayheadSecondsChanged(double value) => NotifyKeyStates();
+    partial void OnPlayheadSecondsChanged(double value)
+    {
+        // 再生ヘッドが動いたら編集中スナップショットは時刻不整合になるため破棄する。
+        RefreshKeyStates();
+    }
 
     /// <summary>モデル側でキーフレームが変更された後に呼び出し、キー状態表示を更新する。</summary>
-    public void RefreshKeyStates() => NotifyKeyStates();
+    public void RefreshKeyStates()
+    {
+        NotifyKeyStates();
+        // 編集確定の待ち状態はモデル変更後に無効になるため破棄する。
+        _pendingPropertyEdits.Clear();
+        _pendingNamedSliderEdits.Clear();
+    }
 
     private void OnToggleKeyframe(string? propertyPath)
     {
@@ -486,6 +496,53 @@ public partial class InspectorViewModel : ObservableObject
     /// <summary>編集を取り消した (値未変更のままフォーカスが外れた等) 場合の後始末。</summary>
     public void CancelPropertyEdit(string propertyPath)
         => _pendingPropertyEdits.Remove(propertyPath);
+
+    /// <summary>スライダー入力 (レイヤー種別プロパティ) の編集前スナップショット。</summary>
+    private readonly Dictionary<string, string> _pendingNamedSliderEdits = new();
+
+    /// <summary>スライダー入力の編集開始。Undo 用に変更前値を保存する。</summary>
+    public void BeginSliderEdit(string editKey)
+    {
+        if (SelectedLayer == null || string.IsNullOrEmpty(editKey)) return;
+
+        if (editKey.StartsWith("Transform.", StringComparison.Ordinal))
+        {
+            BeginPropertyEdit(editKey, Time.FromSeconds(PlayheadSeconds));
+        }
+        else
+        {
+            _pendingNamedSliderEdits[editKey] = SelectedLayer.GetNamedProperty(editKey);
+        }
+    }
+
+    /// <summary>スライダー入力の確定。トランスフォームはキー upsert、種別プロパティは名前経由で適用する。</summary>
+    public void CommitSliderEdit(string editKey, double value)
+    {
+        if (SelectedLayer == null || string.IsNullOrEmpty(editKey)) return;
+
+        if (editKey.StartsWith("Transform.", StringComparison.Ordinal))
+        {
+            CommitPropertyEdit(editKey, (float)value, Time.FromSeconds(PlayheadSeconds));
+            // スピナーの連続クリックに備えて現値を次のスナップショットにする。
+            BeginPropertyEdit(editKey, Time.FromSeconds(PlayheadSeconds));
+            return;
+        }
+
+        var oldValue = _pendingNamedSliderEdits.TryGetValue(editKey, out var snapshot) ? snapshot : null;
+        _pendingNamedSliderEdits.Remove(editKey);
+        if (oldValue == null) return;
+
+        CommitNamedProperty(editKey, oldValue, FormatSliderValue(editKey, value));
+        // 連続変更 (スピナー連打等) に備えて現値を次のスナップショットにする。
+        _pendingNamedSliderEdits[editKey] = SelectedLayer.GetNamedProperty(editKey);
+    }
+
+    private static string FormatSliderValue(string editKey, double value)
+    {
+        if (editKey is "Solid.Width" or "Solid.Height")
+            return Math.Round(value).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     // ---- レイヤー種別ごとのプロパティ編集 (Undo 履歴は MainViewModel 側で管理) ----
 

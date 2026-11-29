@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MotionStudio.App.Controls.SliderInput"
+             x:Name="Root">
+    <!-- 数値入力 (スピナー付き) とスライダーを併記した共通入力欄 -->
+    <Grid ColumnDefinitions="96,*" ColumnSpacing="6">
+        <NumericUpDown x:Name="NumericBox"
+                       MinHeight="28"
+                       Padding="2,1"
+                       VerticalAlignment="Top" />
+        <Slider x:Name="SliderBox"
+                Grid.Column="1"
+                MinHeight="28"
+                VerticalAlignment="Center" />
+    </Grid>
+</UserControl>

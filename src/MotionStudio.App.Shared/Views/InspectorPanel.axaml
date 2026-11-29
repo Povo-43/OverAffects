@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
              xmlns:conv="clr-namespace:MotionStudio.App.Converters"
+             xmlns:ui="clr-namespace:MotionStudio.App.Controls"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="300"
              x:Class="MotionStudio.App.Views.InspectorPanel"
@@ -62,7 +63,8 @@
                         Classes.has-key="{Binding PositionXHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Position.X" />
             </Grid>
-            <TextBox x:Name="PositionXBox" Classes="inspector-input" Text="{Binding SelectedLayer.PositionX, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.Position.X" Value="{Binding SelectedLayer.PositionX}"
+                            Minimum="-4000" Maximum="4000" Increment="1" FormatString="0.#" Margin="8,2" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="位置 Y" />
@@ -70,7 +72,8 @@
                         Classes.has-key="{Binding PositionYHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Position.Y" />
             </Grid>
-            <TextBox x:Name="PositionYBox" Classes="inspector-input" Text="{Binding SelectedLayer.PositionY, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.Position.Y" Value="{Binding SelectedLayer.PositionY}"
+                            Minimum="-4000" Maximum="4000" Increment="1" FormatString="0.#" Margin="8,2" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="スケール X" />
@@ -78,7 +81,8 @@
                         Classes.has-key="{Binding ScaleXHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Scale.X" />
             </Grid>
-            <TextBox x:Name="ScaleXBox" Classes="inspector-input" Text="{Binding SelectedLayer.ScaleX, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.Scale.X" Value="{Binding SelectedLayer.ScaleX}"
+                            Minimum="0" Maximum="10" Increment="0.01" FormatString="0.00" Margin="8,2" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="スケール Y" />
@@ -86,7 +90,8 @@
                         Classes.has-key="{Binding ScaleYHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Scale.Y" />
             </Grid>
-            <TextBox x:Name="ScaleYBox" Classes="inspector-input" Text="{Binding SelectedLayer.ScaleY, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.Scale.Y" Value="{Binding SelectedLayer.ScaleY}"
+                            Minimum="0" Maximum="10" Increment="0.01" FormatString="0.00" Margin="8,2" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="回転 (deg)" />
@@ -94,7 +99,8 @@
                         Classes.has-key="{Binding RotationHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.RotationDegrees" />
             </Grid>
-            <TextBox x:Name="RotationBox" Classes="inspector-input" Text="{Binding SelectedLayer.Rotation, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.RotationDegrees" Value="{Binding SelectedLayer.Rotation}"
+                            Minimum="-360" Maximum="360" Increment="1" FormatString="0.#" Margin="8,2" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="アンカー X" />
@@ -102,7 +108,8 @@
                         Classes.has-key="{Binding AnchorXHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.AnchorPoint.X" />
             </Grid>
-            <TextBox x:Name="AnchorXBox" Classes="inspector-input" Text="{Binding SelectedLayer.AnchorX, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.AnchorPoint.X" Value="{Binding SelectedLayer.AnchorX}"
+                            Minimum="-4000" Maximum="4000" Increment="1" FormatString="0.#" Margin="8,2" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="アンカー Y" />
@@ -110,7 +117,8 @@
                         Classes.has-key="{Binding AnchorYHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.AnchorPoint.Y" />
             </Grid>
-            <TextBox x:Name="AnchorYBox" Classes="inspector-input" Text="{Binding SelectedLayer.AnchorY, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.AnchorPoint.Y" Value="{Binding SelectedLayer.AnchorY}"
+                            Minimum="-4000" Maximum="4000" Increment="1" FormatString="0.#" Margin="8,2" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="不透明度" />
@@ -118,7 +126,8 @@
                         Classes.has-key="{Binding OpacityHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Opacity" />
             </Grid>
-            <TextBox x:Name="OpacityBox" Classes="inspector-input" Text="{Binding SelectedLayer.Opacity, Mode=TwoWay}" />
+            <ui:SliderInput EditKey="Transform.Opacity" Value="{Binding SelectedLayer.Opacity}"
+                            Minimum="0" Maximum="1" Increment="0.01" FormatString="0.00" Margin="8,2" />
 
             <TextBlock Classes="inspector-label" Text="レイヤー設定" Margin="8,12,0,2" />
 
@@ -147,11 +156,13 @@
                 <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="フォントサイズ" />
-                        <TextBox x:Name="TextFontSizeBox" Classes="inspector-input" Text="{Binding SelectedLayer.TextFontSize, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Text.FontSize" Value="{Binding SelectedLayer.TextFontSize}"
+                                        Minimum="1" Maximum="300" Increment="1" FormatString="0.#" Margin="4,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="縁の太さ" />
-                        <TextBox x:Name="TextStrokeWidthBox" Classes="inspector-input" Text="{Binding SelectedLayer.TextStrokeWidth, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Text.StrokeWidth" Value="{Binding SelectedLayer.TextStrokeWidth}"
+                                        Minimum="0" Maximum="40" Increment="0.5" FormatString="0.#" Margin="4,0" />
                     </StackPanel>
                 </Grid>
                 <TextBlock Classes="inspector-label" Text="塗り色" />
@@ -177,21 +188,25 @@
                 <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="幅" />
-                        <TextBox x:Name="ShapeSizeXBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeSizeX, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Shape.SizeX" Value="{Binding SelectedLayer.ShapeSizeX}"
+                                        Minimum="1" Maximum="2000" Increment="1" FormatString="0.#" Margin="4,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="高さ" />
-                        <TextBox x:Name="ShapeSizeYBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeSizeY, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Shape.SizeY" Value="{Binding SelectedLayer.ShapeSizeY}"
+                                        Minimum="1" Maximum="2000" Increment="1" FormatString="0.#" Margin="4,0" />
                     </StackPanel>
                 </Grid>
                 <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="角丸" />
-                        <TextBox x:Name="ShapeCornerRadiusBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeCornerRadius, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Shape.CornerRadius" Value="{Binding SelectedLayer.ShapeCornerRadius}"
+                                        Minimum="0" Maximum="500" Increment="1" FormatString="0.#" Margin="4,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="縁の太さ" />
-                        <TextBox x:Name="ShapeStrokeWidthBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeStrokeWidth, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Shape.StrokeWidth" Value="{Binding SelectedLayer.ShapeStrokeWidth}"
+                                        Minimum="0" Maximum="40" Increment="0.5" FormatString="0.#" Margin="4,0" />
                     </StackPanel>
                 </Grid>
                 <TextBlock Classes="inspector-label" Text="塗り色" />
@@ -210,11 +225,13 @@
                 <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="幅" />
-                        <TextBox x:Name="SolidWidthBox" Classes="inspector-input" Text="{Binding SelectedLayer.SolidWidth, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Solid.Width" Value="{Binding SelectedLayer.SolidWidth}"
+                                        Minimum="1" Maximum="4000" Increment="1" FormatString="0" Margin="4,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
                         <TextBlock Classes="inspector-label" Text="高さ" />
-                        <TextBox x:Name="SolidHeightBox" Classes="inspector-input" Text="{Binding SelectedLayer.SolidHeight, Mode=TwoWay}" />
+                        <ui:SliderInput EditKey="Solid.Height" Value="{Binding SelectedLayer.SolidHeight}"
+                                        Minimum="1" Maximum="4000" Increment="1" FormatString="0" Margin="4,0" />
                     </StackPanel>
                 </Grid>
             </StackPanel>
