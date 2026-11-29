@@ -66,16 +66,19 @@ jobs:
       - name: Find Linux build output
         id: find_linux
         run: |
-          FILE=$(find publish/linux-x64 -name "MotionStudio.App" -type f 2>/dev/null | head -1)
+          echo "=== publish directory contents ==="
+          find publish/ -type f 2>/dev/null | head -30
+          # Find any executable without .exe extension in linux-x64
+          FILE=$(find publish/linux-x64 -maxdepth 1 -type f -executable ! -name "*.dll" ! -name "*.json" ! -name "*.pdb" ! -name "*.so" 2>/dev/null | head -1)
           if [ -z "$FILE" ]; then
             echo "ERROR: Linux executable not found!"
-            find publish/ -type f | head -20
             exit 1
           fi
-          # GitHub doesn't allow ".App" extension - rename to .linux
+          # GitHub doesn't allow ".App" extension - rename
+          BASENAME=$(basename "$FILE")
           cp "$FILE" "publish/linux-x64/MotionStudio-linux"
           echo "file=publish/linux-x64/MotionStudio-linux" >> $GITHUB_OUTPUT
-          echo "Linux executable: publish/linux-x64/MotionStudio-linux"
+          echo "Linux executable: publish/linux-x64/MotionStudio-linux (from $BASENAME)"
 
       - name: Upload Linux build
         uses: softprops/action-gh-release@v1
@@ -88,7 +91,7 @@ jobs:
       - name: Find Windows build output
         id: find_windows
         run: |
-          FILE=$(find publish/win-x64 -name "MotionStudio.App.exe" -type f 2>/dev/null | head -1)
+          FILE=$(find publish/win-x64 -name "*.exe" -type f 2>/dev/null | head -1)
           if [ -z "$FILE" ]; then
             echo "ERROR: Windows executable not found!"
             find publish/ -type f | head -20
@@ -107,11 +110,13 @@ jobs:
 
       - name: Build Debian package (.deb)
         run: |
+          DEB_VERSION=${{ steps.set_tag.outputs.tag }}
+          DEB_VERSION=${DEB_VERSION#v}
           mkdir -p deb/usr/local/bin deb/DEBIAN
           cp -r publish/linux-x64/* deb/usr/local/bin/
           cat > deb/DEBIAN/control <<EOF
           Package: overaffects
-          Version: ${{ steps.set_tag.outputs.tag }}
+          Version: ${DEB_VERSION}
           Section: video
           Priority: optional
           Architecture: amd64
@@ -119,7 +124,7 @@ jobs:
           Description: Cross-platform motion graphics editor (After Effects-like)
           EOF
           chmod 755 deb/usr/local/bin/MotionStudio.App
-          dpkg-deb --build deb overaffects_${{ steps.set_tag.outputs.tag }}_amd64.deb
+          dpkg-deb --build deb overaffects_${DEB_VERSION}_amd64.deb
 
       - name: Upload Debian package
         uses: softprops/action-gh-release@v1
