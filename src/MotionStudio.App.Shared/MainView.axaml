@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:views="clr-namespace:MotionStudio.App.Views"
+             xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             x:Class="MotionStudio.App.MainView"
+             mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
+             x:DataType="vm:MainViewModel">
+
+    <UserControl.DataContext>
+        <vm:MainViewModel />
+    </UserControl.DataContext>
+
+    <UserControl.Styles>
+        <Style Selector="Button.panel-button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PanelBorder}" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="CornerRadius" Value="{StaticResource ButtonCornerRadius}" />
+        </Style>
+        <Style Selector="Button.panel-button:pointerover">
+            <Setter Property="Background" Value="{StaticResource AccentHover}" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel LastChildFill="True">
+
+        <!-- トップメニューバー -->
+        <Menu DockPanel.Dock="Top" Background="{StaticResource HeaderBackground}" Foreground="{StaticResource TextPrimary}">
+            <MenuItem Header="_ファイル">
+                <MenuItem Header="_新規プロジェクト" />
+                <MenuItem Header="_開く" />
+                <MenuItem Header="_保存" />
+                <MenuItem Header="名前を付けて_保存" />
+                <Separator />
+                <MenuItem Header="_終了" />
+            </MenuItem>
+            <MenuItem Header="_編集">
+                <MenuItem Header="_元に戻す" InputGesture="Ctrl+Z" />
+                <MenuItem Header="_やり直し" InputGesture="Ctrl+Y" />
+            </MenuItem>
+            <MenuItem Header="_レイヤー">
+                <MenuItem Command="{Binding AddImageLayerCommand}" Header="画像レイヤーを追加" />
+                <MenuItem Command="{Binding AddTextLayerCommand}" Header="テキストレイヤーを追加" />
+                <MenuItem Command="{Binding AddShapeLayerCommand}" Header="図形レイヤーを追加" />
+                <MenuItem Command="{Binding AddSolidLayerCommand}" Header="単色レイヤーを追加" />
+                <MenuItem Command="{Binding AddNullLayerCommand}" Header="ヌルレイヤーを追加" />
+                <MenuItem Command="{Binding AddAdjustmentLayerCommand}" Header="調整レイヤーを追加" />
+            </MenuItem>
+            <MenuItem Header="_再生">
+                <MenuItem Command="{Binding PlayCommand}" Header="_再生" InputGesture="Space" />
+                <MenuItem Command="{Binding PauseCommand}" Header="_一時停止" />
+                <MenuItem Command="{Binding StopCommand}" Header="_停止" />
+            </MenuItem>
+            <MenuItem Header="_書き出し">
+                <MenuItem Command="{Binding ExportMp4Command}" Header="MP4 として書き出し..." />
+            </MenuItem>
+            <MenuItem Header="_ヘルプ">
+                <MenuItem Header="バージョン情報" />
+            </MenuItem>
+        </Menu>
+
+        <!-- メインコンテンツ: 3 分割 -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260" />   <!-- Project -->
+                <ColumnDefinition Width="*" />     <!-- Center -->
+                <ColumnDefinition Width="300" />   <!-- Right -->
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />       <!-- Viewer -->
+                <RowDefinition Height="220" />     <!-- Timeline -->
+            </Grid.RowDefinitions>
+
+            <!-- プロジェクトパネル -->
+            <Border Grid.Column="0" Grid.Row="0" Grid.RowSpan="2"
+                    Background="{StaticResource PanelBackground}"
+                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,0">
+                <views:ProjectPanel x:Name="ProjectPanel" DataContext="{Binding Project}" />
+            </Border>
+
+            <!-- 中央: コンポジションビューア + タイムライン -->
+            <Border Grid.Column="1" Grid.Row="0"
+                    Background="{StaticResource PanelBackground}"
+                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,1">
+                <views:CompositionViewer DataContext="{Binding Composition}" />
+            </Border>
+
+            <!-- 右: インスペクター + エフェクト -->
+            <Border Grid.Column="2" Grid.Row="0"
+                    Background="{StaticResource PanelBackground}"
+                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,0">
+                <DockPanel LastChildFill="True">
+                    <views:InspectorPanel DockPanel.Dock="Top" DataContext="{Binding Inspector}" MinHeight="150" />
+                    <views:EffectsPanel DockPanel.Dock="Top" DataContext="{Binding Composition}" MinHeight="150" />
+                    <views:GraphEditorView DockPanel.Dock="Bottom" DataContext="{Binding GraphEditor}" MinHeight="200" />
+                </DockPanel>
+            </Border>
+
+            <!-- タイムラインパネル -->
+            <Border Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2"
+                    Background="{StaticResource TimelineBackground}"
+                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0">
+                <views:TimelinePanel DataContext="{Binding Timeline}" />
+            </Border>
+        </Grid>
+
+        <!-- ステータスバー -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource HeaderBackground}" Padding="6,4" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Text="{Binding Timeline.CurrentTimeSeconds, StringFormat='{}{0:F3} s'}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Composition.Name}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </Grid>
+        </Border>
+
+    </DockPanel>
+</UserControl>

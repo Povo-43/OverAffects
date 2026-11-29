@@ -1,7 +1,6 @@
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Layout;
+using Avalonia.Markup.Xaml;
 
 namespace MotionStudio.App.Android;
 
@@ -9,28 +8,20 @@ public sealed class App : Avalonia.Application
 {
     public override void Initialize()
     {
-        // This Android project does not contain App.axaml.
-        // Do not call AvaloniaXamlLoader.Load(this) without a compiled XAML resource.
+        AvaloniaXamlLoader.Load(this);
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IActivityApplicationLifetime activityLifetime)
         {
-            activityLifetime.MainViewFactory = CreateMainView;
+            activityLifetime.MainViewFactory = () => new AndroidMainView();
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewLifetime)
         {
-            singleViewLifetime.MainView = CreateMainView();
+            singleViewLifetime.MainView = new AndroidMainView();
         }
 
         base.OnFrameworkInitializationCompleted();
     }
-
-    private static Control CreateMainView() => new TextBlock
-    {
-        Text = "OverAffects",
-        HorizontalAlignment = HorizontalAlignment.Center,
-        VerticalAlignment = VerticalAlignment.Center
-    };
 }

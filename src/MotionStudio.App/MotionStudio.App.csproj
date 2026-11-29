@@ -7,15 +7,14 @@
     <Nullable>enable</Nullable>
     <RootNamespace>MotionStudio.App</RootNamespace>
     <AssemblyName>MotionStudio.App</AssemblyName>
+    <Product>OverAffects</Product>
+    <AssemblyTitle>OverAffects</AssemblyTitle>
+    <ApplicationIcon>Assets/overaffects.ico</ApplicationIcon>
     <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../MotionStudio.Core/MotionStudio.Core.csproj" />
-    <ProjectReference Include="../MotionStudio.Rendering/MotionStudio.Rendering.csproj" />
-    <ProjectReference Include="../MotionStudio.Media/MotionStudio.Media.csproj" />
-    <ProjectReference Include="../MotionStudio.Storage/MotionStudio.Storage.csproj" />
-    <ProjectReference Include="../MotionStudio.Platform/MotionStudio.Platform.csproj" />
+    <ProjectReference Include="../MotionStudio.App.Shared/MotionStudio.App.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,7 +22,6 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="Avalonia.Skia" Version="12.2.0" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>

@@ -31,6 +31,9 @@ public partial class MainViewModel : ObservableObject
     private VideoFrameCache? _videoFrameCache;
     private readonly Dictionary<string, float[]> _waveformData = new();
     private AutoSaveService? _autoSaveService;
+    private CompositionRenderer? _previewRenderer;
+    private double _pendingPreviewSeconds;
+    private bool _previewRenderQueued;
 
     public MainViewModel()
     {
@@ -52,6 +55,18 @@ public partial class MainViewModel : ObservableObject
 
         GraphEditor = new GraphEditorViewModel(_timeline);
         GraphEditor.BindLayer(Composition.SelectedLayer);
+
+        // プレビュー: タイムライン時刻とレイヤー編集のたびに Skia で再描画する。
+        _previewRenderer = new CompositionRenderer(
+            videoFrameResolver: (media, time) => ResolvePreviewVideoFrame(media, time));
+        Composition.PreviewRenderer = _previewRenderer;
+        Composition.PreviewInvalidated += (_, _) => RequestPreview(Timeline.CurrentTimeSeconds);
+        Timeline.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TimelineViewModel.CurrentTimeSeconds))
+                RequestPreview(Timeline.CurrentTimeSeconds);
+        };
+        RequestPreview(0);
 
         NewCompositionCommand = new RelayCommand(OnNewComposition);
         AddImageLayerCommand = new RelayCommand(OnAddImageLayer);
@@ -258,6 +273,38 @@ public partial class MainViewModel : ObservableObject
         {
             Timeline.WaveformData = null;
         }
+    }
+
+    /// <summary>プレビュー再描画を UI スレッドへ合流させる（再生中の連打を1回に畳む）。</summary>
+    private void RequestPreview(double seconds)
+    {
+        _pendingPreviewSeconds = seconds;
+        if (_previewRenderQueued) return;
+        _previewRenderQueued = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            _previewRenderQueued = false;
+            Composition.RenderPreview(Time.FromSeconds(_pendingPreviewSeconds));
+        }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>プレビュー用の動画フレーム解決。デコーダーはファイル単位で使い回す。</summary>
+    private SKImage? ResolvePreviewVideoFrame(IMediaSource media, Time time)
+    {
+        if (media is not VideoMediaSource video) return null;
+
+        if (_videoDecoder == null || _videoDecoderFilePath != video.FilePath)
+        {
+            _videoDecoder?.Dispose();
+            _videoDecoder = new FFmpegDecoder(video.FilePath);
+            _videoDecoderFilePath = video.FilePath;
+        }
+
+        var decoded = _videoDecoder.DecodeFrame(time);
+        if (decoded is null) return null;
+        var frame = decoded.Value;
+        if (frame.Data.Length == 0 || frame.Width <= 0 || frame.Height <= 0) return null;
+        return Rgb24ToSkImage(frame.Data, frame.Width, frame.Height);
     }
 
     /// <summary>指定時刻の動画フレームを SKImage として解決する。</summary>

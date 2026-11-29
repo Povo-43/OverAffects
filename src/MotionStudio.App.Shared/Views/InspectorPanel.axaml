@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
              mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="300"
+             x:Class="MotionStudio.App.Views.InspectorPanel"
              x:DataType="vm:InspectorViewModel">
 
     <UserControl.Styles>

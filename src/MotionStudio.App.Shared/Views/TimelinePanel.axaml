@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
              mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="220"
+             x:Class="MotionStudio.App.Views.TimelinePanel"
              x:DataType="vm:TimelineViewModel">
 
     <UserControl.Styles>

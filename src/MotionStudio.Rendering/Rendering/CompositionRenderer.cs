@@ -312,7 +312,9 @@ public sealed class CompositionRenderer : IDisposable
     {
         var text = string.IsNullOrEmpty(layer.Content) ? layer.Name : layer.Content;
 
-        paint.TextSize = layer.FontSize;
+        // SkiaSharp 3.x: text metrics live on SKFont; SKPaint.TextSize/Typeface and the
+        // SKPaint-only DrawText overloads were removed.
+        using var font = new SKFont(SKTypeface.Default, (float)layer.FontSize);
         paint.IsAntialias = true;
 
         // 塗りつぶし色。
@@ -323,8 +325,8 @@ public sealed class CompositionRenderer : IDisposable
 
         // ベースライン位置：テキスト左上を原点とし、フォントサイズ分下げる。
         var x = 0f;
-        var y = layer.FontSize;
-        canvas.DrawText(text, x, y, paint);
+        var y = (float)layer.FontSize;
+        canvas.DrawText(text, x, y, SKTextAlign.Left, font, paint);
 
         // ストローク。
         if (!string.IsNullOrEmpty(layer.StrokeColor) && layer.StrokeWidth > 0)
@@ -332,9 +334,9 @@ public sealed class CompositionRenderer : IDisposable
             if (SKColor.Parse(layer.StrokeColor) is { } strokeColor)
             {
                 paint.Color = strokeColor;
-                paint.StrokeWidth = layer.StrokeWidth;
+                paint.StrokeWidth = (float)layer.StrokeWidth;
                 paint.Style = SKPaintStyle.Stroke;
-                canvas.DrawText(text, x, y, paint);
+                canvas.DrawText(text, x, y, SKTextAlign.Left, font, paint);
                 paint.Style = SKPaintStyle.Fill;
             }
         }

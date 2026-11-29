@@ -1,0 +1,33 @@
+app-id: io.github.povo43.OverAffects
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: OverAffects
+
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --talk-name=org.freedesktop.portal.Desktop
+
+modules:
+  - name: overaffects
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/overaffects /app/bin /app/share/applications /app/share/icons/hicolor/512x512/apps
+      - cp -a . /app/overaffects/
+      - printf '#!/bin/sh\nexec /app/overaffects/MotionStudio.App "$@"\n' > /app/bin/OverAffects
+      - chmod 755 /app/bin/OverAffects
+      - install -Dm644 overaffects.desktop /app/share/applications/io.github.povo43.OverAffects.desktop
+      - install -Dm644 overaffects.png /app/share/icons/hicolor/512x512/apps/io.github.povo43.OverAffects.png
+    sources:
+      - type: dir
+        path: ../publish/linux-x64
+      - type: file
+        path: overaffects.desktop
+      - type: file
+        path: ../src/MotionStudio.App/Assets/overaffects.png

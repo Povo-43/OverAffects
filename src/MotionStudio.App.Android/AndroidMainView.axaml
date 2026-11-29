@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:MotionStudio.App.Views;assembly=MotionStudio.App.Shared"
+             xmlns:vm="clr-namespace:MotionStudio.App.ViewModels;assembly=MotionStudio.App.Shared"
+             x:Class="MotionStudio.App.Android.AndroidMainView"
+             x:DataType="vm:MainViewModel">
+
+    <UserControl.DataContext>
+        <vm:MainViewModel />
+    </UserControl.DataContext>
+
+    <Grid RowDefinitions="Auto,*">
+
+        <!-- モバイル用ツールバー -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBackground}"
+                BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1" Padding="4">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button Content="▶" Command="{Binding PlayCommand}" />
+                    <Button Content="❚❚" Command="{Binding PauseCommand}" />
+                    <Button Content="■" Command="{Binding StopCommand}" />
+                    <Button Content="＋テキスト" Command="{Binding AddTextLayerCommand}" />
+                    <Button Content="＋図形" Command="{Binding AddShapeLayerCommand}" />
+                    <Button Content="＋単色" Command="{Binding AddSolidLayerCommand}" />
+                    <Button Content="＋画像" Command="{Binding AddImageLayerCommand}" />
+                    <Button Content="MP4" Command="{Binding ExportMp4Command}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <TabControl Grid.Row="1">
+            <TabItem Header="プレビュー">
+                <views:CompositionViewer DataContext="{Binding Composition}" />
+            </TabItem>
+            <TabItem Header="レイヤー">
+                <views:ProjectPanel DataContext="{Binding Project}" />
+            </TabItem>
+            <TabItem Header="編集">
+                <views:InspectorPanel DataContext="{Binding Inspector}" />
+            </TabItem>
+            <TabItem Header="エフェクト">
+                <views:EffectsPanel DataContext="{Binding Composition}" />
+            </TabItem>
+            <TabItem Header="タイムライン">
+                <views:TimelinePanel DataContext="{Binding Timeline}" />
+            </TabItem>
+            <TabItem Header="グラフ">
+                <views:GraphEditorView DataContext="{Binding GraphEditor}" />
+            </TabItem>
+        </TabControl>
+
+    </Grid>
+</UserControl>

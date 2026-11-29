@@ -195,11 +195,13 @@ public sealed class GpuRenderer : IGPURenderer
                 break;
 
             case LayerType.Text:
+            {
                 var text = (TextLayer)layer;
-                paint.TextSize = text.FontSize;
+                using var font = new SKFont(SKTypeface.Default, (float)text.FontSize);
                 paint.Color = SKColor.Parse(text.FillColor);
-                canvas.DrawText(text.Content ?? text.Name, 0, text.FontSize, paint);
+                canvas.DrawText(text.Content ?? text.Name, 0, (float)text.FontSize, SKTextAlign.Left, font, paint);
                 break;
+            }
 
             case LayerType.Shape:
                 var shape = (ShapeLayer)layer;

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/MotionStudio.App/MotionStudio.App.csproj" />
+    <Project Path="src/MotionStudio.App.Shared/MotionStudio.App.Shared.csproj" />
     <Project Path="src/MotionStudio.Core/MotionStudio.Core.csproj" />
     <Project Path="src/MotionStudio.Media/MotionStudio.Media.csproj" />
     <Project Path="src/MotionStudio.Platform/MotionStudio.Platform.csproj" />

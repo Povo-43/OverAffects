@@ -16,28 +16,24 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../MotionStudio.Core/MotionStudio.Core.csproj" />
-    <ProjectReference Include="../MotionStudio.Rendering/MotionStudio.Rendering.csproj" />
-    <ProjectReference Include="../MotionStudio.Media/MotionStudio.Media.csproj" />
-    <ProjectReference Include="../MotionStudio.Storage/MotionStudio.Storage.csproj" />
-    <ProjectReference Include="../MotionStudio.Platform/MotionStudio.Platform.csproj" />
+    <ProjectReference Include="../MotionStudio.App.Shared/MotionStudio.App.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      The release build links (trims) assemblies. The project (de)serializer in
+      MotionStudio.Storage uses reflection-based System.Text.Json over Core types,
+      so Core's public metadata has to survive trimming for saved projects to
+      round-trip.
+    -->
+    <TrimmerRootAssembly Include="MotionStudio.Core" RootMode="All" />
+    <TrimmerRootAssembly Include="MotionStudio.App.Shared" RootMode="All" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <AndroidResource Include="Resources/mipmap-hdpi/icon.png" />
-    <AndroidResource Include="Resources/mipmap-mdpi/icon.png" />
-    <AndroidResource Include="Resources/mipmap-xhdpi/icon.png" />
-    <AndroidResource Include="Resources/mipmap-xxhdpi/icon.png" />
-    <AndroidResource Include="Resources/mipmap-xxxhdpi/icon.png" />
-    <AndroidResource Include="Resources/values/styles.xml" />
-    <AndroidResource Include="Resources/values/strings.xml" />
-    <AndroidResource Include="Resources/layout/activity_main.xml" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=OverAffects
+GenericName=Motion Graphics Editor
+Comment=Create motion graphics and composite layers
+Exec=OverAffects
+Icon=overaffects
+Type=Application
+Categories=AudioVideo;Video;Graphics;
+Terminal=false
+StartupWMClass=OverAffects

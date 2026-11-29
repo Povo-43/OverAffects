@@ -1,13 +1,21 @@
 namespace MotionStudio.App.ViewModels;
 
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotionStudio.Core;
 using MotionStudio.Core.Layers;
 using MotionStudio.Core.Animation;
 using MotionStudio.Core.Effects;
+using MotionStudio.Rendering.Rendering;
+using SkiaSharp;
+using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 /// <summary>コンポジションを編集するViewModel。レイヤー一覧と選択状態を管理。</summary>
 public partial class CompositionViewModel : ObservableObject
@@ -22,16 +30,25 @@ public partial class CompositionViewModel : ObservableObject
     [ObservableProperty]
     private LayerViewModel? _selectedLayer;
 
+    [ObservableProperty]
+    private WriteableBitmap? _previewFrame;
+
+    /// <summary>プレビューの描画に使うレンダラー。</summary>
+    public CompositionRenderer? PreviewRenderer { get; set; }
+
+    /// <summary>レイヤーやコンポジション設定が変わり、プレビューの再描画が必要になったときに発火する。</summary>
+    public event EventHandler? PreviewInvalidated;
+
     public string Name => _model?.Name ?? "None";
     public int Width
     {
         get => _model?.Width ?? 0;
-        set { if (_model != null) _model.Width = value; OnPropertyChanged(); }
+        set { if (_model != null) { _model.Width = value; OnPropertyChanged(); InvalidatePreview(); } }
     }
     public int Height
     {
         get => _model?.Height ?? 0;
-        set { if (_model != null) _model.Height = value; OnPropertyChanged(); }
+        set { if (_model != null) { _model.Height = value; OnPropertyChanged(); InvalidatePreview(); } }
     }
     public double FrameRate
     {
@@ -53,15 +70,69 @@ public partial class CompositionViewModel : ObservableObject
         OnPropertyChanged(nameof(Height));
         OnPropertyChanged(nameof(FrameRate));
         OnPropertyChanged(nameof(DurationSeconds));
+        InvalidatePreview();
     }
 
     public void RefreshLayers()
     {
+        foreach (var existing in Layers)
+            existing.PropertyChanged -= OnLayerPropertyChanged;
+
         Layers.Clear();
         if (_model == null) return;
         foreach (var layer in _model.Layers)
-            Layers.Add(new LayerViewModel(layer));
+        {
+            var vm = new LayerViewModel(layer);
+            vm.PropertyChanged += OnLayerPropertyChanged;
+            Layers.Add(vm);
+        }
         SelectedLayer = Layers.FirstOrDefault();
+        InvalidatePreview();
+    }
+
+    private void OnLayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        => InvalidatePreview();
+
+    private void InvalidatePreview() => PreviewInvalidated?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// 指定時刻のコンポジションを Skia で描画し、プレビュー用ビットマップを更新する。
+    /// UI スレッドから呼び出すこと。
+    /// </summary>
+    public void RenderPreview(Time time)
+    {
+        if (_model is null || PreviewRenderer is null) return;
+        if (_model.Width <= 0 || _model.Height <= 0) return;
+
+        // プレビューは画面表示用なので、長辺 960px に抑えて再生中の負荷を下げる。
+        const int maxDimension = 960;
+        var longest = Math.Max(_model.Width, _model.Height);
+        var scale = longest > maxDimension ? maxDimension / (double)longest : 1.0;
+        var width = Math.Max(1, (int)Math.Round(_model.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(_model.Height * scale));
+
+        using var image = PreviewRenderer.RenderComposition(_model, time, width, height);
+        using var bitmap = SKBitmap.FromImage(image);
+        if (bitmap is null) return;
+
+        var frame = new WriteableBitmap(
+            new PixelSize(width, height),
+            new Vector(96, 96),
+            PixelFormat.Bgra8888,
+            AlphaFormat.Premul);
+
+        using (var buffer = frame.Lock())
+        {
+            var rowBytes = width * 4;
+            var row = new byte[rowBytes];
+            for (var y = 0; y < height; y++)
+            {
+                Marshal.Copy(bitmap.GetPixels() + (y * bitmap.RowBytes), row, 0, rowBytes);
+                Marshal.Copy(row, 0, buffer.Address + (y * buffer.RowBytes), rowBytes);
+            }
+        }
+
+        PreviewFrame = frame;
     }
 
     public Composition ActiveComposition => _model!;

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../MotionStudio.Core/MotionStudio.Core.csproj" />
+    <ProjectReference Include="../MotionStudio.Rendering/MotionStudio.Rendering.csproj" />
+    <ProjectReference Include="../MotionStudio.Media/MotionStudio.Media.csproj" />
+    <ProjectReference Include="../MotionStudio.Storage/MotionStudio.Storage.csproj" />
+    <ProjectReference Include="../MotionStudio.Platform/MotionStudio.Platform.csproj" />
+  </ItemGroup>
+
+</Project>

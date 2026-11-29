@@ -113,8 +113,14 @@ jobs:
       - name: Build Debian package
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          mkdir -p deb/DEBIAN deb/opt/overaffects deb/usr/share/applications
+          mkdir -p deb/DEBIAN deb/opt/overaffects deb/usr/share/applications \
+                   deb/usr/share/icons/hicolor/512x512/apps deb/usr/bin
           cp -a publish/linux-x64/. deb/opt/overaffects/
+          cp src/MotionStudio.App/Assets/overaffects.png \
+             deb/usr/share/icons/hicolor/512x512/apps/overaffects.png
+          sed 's|^Exec=OverAffects|Exec=/opt/overaffects/OverAffects|' \
+             packaging/overaffects.desktop > deb/usr/share/applications/overaffects.desktop
+          ln -sf /opt/overaffects/OverAffects deb/usr/bin/overaffects
           cat > deb/DEBIAN/control <<EOF
           Package: overaffects
           Version: $VERSION
@@ -124,16 +130,42 @@ jobs:
           Maintainer: OverAffects
           Description: Cross-platform motion graphics editor
           EOF
-          cat > deb/usr/share/applications/overaffects.desktop <<'EOF'
-          [Desktop Entry]
-          Name=OverAffects
-          Exec=/opt/overaffects/OverAffects
-          Type=Application
-          Categories=AudioVideo;Video;
-          Terminal=false
-          EOF
           chmod 755 deb/opt/overaffects/OverAffects
           dpkg-deb --build deb "OverAffects_${VERSION}_amd64.deb"
+
+      - name: Build AppImage
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications \
+                   AppDir/usr/share/icons/hicolor/512x512/apps
+          cp -a publish/linux-x64/. AppDir/usr/bin/
+          cp packaging/AppRun AppDir/AppRun
+          cp packaging/overaffects.desktop AppDir/overaffects.desktop
+          cp src/MotionStudio.App/Assets/overaffects.png AppDir/overaffects.png
+          cp packaging/overaffects.desktop AppDir/usr/share/applications/
+          cp src/MotionStudio.App/Assets/overaffects.png \
+             AppDir/usr/share/icons/hicolor/512x512/apps/overaffects.png
+          chmod -R a+rX AppDir
+          curl -sL -o appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool AppDir \
+            "OverAffects_${VERSION}_x86_64.AppImage"
+
+      - name: Build Flatpak bundle
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flatpak flatpak-builder
+          flatpak remote-add --if-not-exists --user flathub \
+            https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub \
+            org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
+          flatpak-builder --user --repo=flatpak-repo --force-clean \
+            --disable-rofiles-fuse flatpak-build \
+            packaging/io.github.povo43.OverAffects.yml
+          flatpak build-bundle flatpak-repo \
+            "OverAffects_${VERSION}_x86_64.flatpak" io.github.povo43.OverAffects
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -148,6 +180,8 @@ jobs:
             OverAffects_${{ steps.version.outputs.version }}_win-x64.zip
             OverAffects_${{ steps.version.outputs.version }}_linux-x64.zip
             OverAffects_${{ steps.version.outputs.version }}_amd64.deb
+            OverAffects_${{ steps.version.outputs.version }}_x86_64.AppImage
+            OverAffects_${{ steps.version.outputs.version }}_x86_64.flatpak
             publish/android/OverAffects_${{ steps.version.outputs.version }}_android.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
