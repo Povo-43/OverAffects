@@ -9,8 +9,8 @@
 
     <ApplicationId>com.companion.motionstudio.app.android</ApplicationId>
     <ApplicationTitle>OverAffects</ApplicationTitle>
-    <ApplicationVersion>4</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0.4</ApplicationDisplayVersion>
+    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.5</ApplicationDisplayVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <AndroidManifest>Properties/AndroidManifest.xml</AndroidManifest>
   </PropertyGroup>
