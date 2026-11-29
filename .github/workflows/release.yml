@@ -21,6 +21,7 @@ jobs:
       contents: write
     outputs:
       upload_url: ${{ steps.create_release.outputs.upload_url }}
+      release_tag: ${{ steps.set_tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +39,12 @@ jobs:
       - name: Run tests
         run: dotnet test MotionStudio.slnx -c Release --no-build --verbosity normal
 
+      - name: Set release tag
+        id: set_tag
+        run: |
+          TAG="${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
       - name: Publish Linux (x64)
         run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r linux-x64 --self-contained false -o publish/linux-x64 --no-restore
 
@@ -48,27 +55,45 @@ jobs:
         id: create_release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
-          name: OverAffects ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          tag_name: ${{ steps.set_tag.outputs.tag }}
+          name: OverAffects ${{ steps.set_tag.outputs.tag }}
           draft: false
           prerelease: false
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload Windows build
-        uses: softprops/action-gh-release@v1
-        with:
-          files: publish/win-x64/MotionStudio.App.exe
-          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify Linux build file exists
+        run: |
+          if [ ! -f "publish/linux-x64/MotionStudio.App" ]; then
+            echo "ERROR: Linux build file not found!"
+            ls -la publish/linux-x64/ || true
+            exit 1
+          fi
+          echo "Linux build file found: publish/linux-x64/MotionStudio.App"
 
       - name: Upload Linux build
         uses: softprops/action-gh-release@v1
         with:
           files: publish/linux-x64/MotionStudio.App
-          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          tag_name: ${{ steps.set_tag.outputs.tag }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify Windows build file exists
+        run: |
+          if [ ! -f "publish/win-x64/MotionStudio.App.exe" ]; then
+            echo "ERROR: Windows build file not found!"
+            ls -la publish/win-x64/ || true
+            exit 1
+          fi
+          echo "Windows build file found: publish/win-x64/MotionStudio.App.exe"
+
+      - name: Upload Windows build
+        uses: softprops/action-gh-release@v1
+        with:
+          files: publish/win-x64/MotionStudio.App.exe
+          tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -78,7 +103,7 @@ jobs:
           cp -r publish/linux-x64/* deb/usr/local/bin/
           cat > deb/DEBIAN/control <<EOF
           Package: overaffects
-          Version: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          Version: ${{ steps.set_tag.outputs.tag }}
           Section: video
           Priority: optional
           Architecture: amd64
@@ -86,13 +111,13 @@ jobs:
           Description: Cross-platform motion graphics editor (After Effects-like)
           EOF
           chmod 755 deb/usr/local/bin/MotionStudio.App
-          dpkg-deb --build deb overaffects_${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}_amd64.deb
+          dpkg-deb --build deb overaffects_${{ steps.set_tag.outputs.tag }}_amd64.deb
 
       - name: Upload Debian package
         uses: softprops/action-gh-release@v1
         with:
           files: overaffects_*.deb
-          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -110,13 +135,13 @@ jobs:
           EOF
           wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
           chmod +x appimagetool
-          ./appimagetool AppDir OverAffects-${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}-x86_64.AppImage
+          ./appimagetool AppDir OverAffects-${{ steps.set_tag.outputs.tag }}-x86_64.AppImage
 
       - name: Upload AppImage
         uses: softprops/action-gh-release@v1
         with:
           files: OverAffects-*.AppImage
-          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -136,6 +161,6 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           files: publish/android/*.apk
-          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
