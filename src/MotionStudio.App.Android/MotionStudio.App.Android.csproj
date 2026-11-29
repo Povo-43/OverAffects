@@ -28,4 +28,13 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <AndroidResource Include="Resources/mipmap-hdpi/icon.png" />
+    <AndroidResource Include="Resources/mipmap-mdpi/icon.png" />
+    <AndroidResource Include="Resources/mipmap-xhdpi/icon.png" />
+    <AndroidResource Include="Resources/mipmap-xxhdpi/icon.png" />
+    <AndroidResource Include="Resources/mipmap-xxxhdpi/icon.png" />
+    <AndroidResource Include="Resources/values/styles.xml" />
+  </ItemGroup>
+
 </Project>
