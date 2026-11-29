@@ -95,8 +95,9 @@
                     Background="{StaticResource PanelBackground}"
                     BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,0">
                 <DockPanel LastChildFill="True">
-                    <views:InspectorPanel DockPanel.Dock="Top" DataContext="{Binding Inspector}" MinHeight="200" />
-                    <views:EffectsPanel DataContext="{Binding Composition}" />
+                    <views:InspectorPanel DockPanel.Dock="Top" DataContext="{Binding Inspector}" MinHeight="150" />
+                    <views:EffectsPanel DockPanel.Dock="Top" DataContext="{Binding Composition}" MinHeight="150" />
+                    <views:GraphEditorView DockPanel.Dock="Bottom" DataContext="{Binding GraphEditor}" MinHeight="200" />
                 </DockPanel>
             </Border>
 

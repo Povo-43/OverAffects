@@ -47,6 +47,9 @@ public partial class MainViewModel : ObservableObject
         Timeline.BindEngine(_timeline);
         InitializeMediaCache(comp);
 
+        GraphEditor = new GraphEditorViewModel(_timeline);
+        GraphEditor.BindLayer(Composition.SelectedLayer);
+
         NewCompositionCommand = new RelayCommand(OnNewComposition);
         AddImageLayerCommand = new RelayCommand(OnAddImageLayer);
         AddTextLayerCommand = new RelayCommand(OnAddTextLayer);
@@ -66,6 +69,7 @@ public partial class MainViewModel : ObservableObject
     public CompositionViewModel Composition { get; }
     public TimelineViewModel Timeline { get; }
     public InspectorViewModel Inspector { get; }
+    public GraphEditorViewModel GraphEditor { get; }
 
     public IRelayCommand NewCompositionCommand { get; }
     public IRelayCommand AddImageLayerCommand { get; }
@@ -97,6 +101,8 @@ public partial class MainViewModel : ObservableObject
         _timeline?.Dispose();
         _timeline = new TimelineEngine(comp);
         Timeline.BindEngine(_timeline);
+        GraphEditor.BindEngine(_timeline);
+        GraphEditor.BindLayer(Composition.SelectedLayer);
         Inspector.SelectedLayer = null;
         InitializeMediaCache(comp);
     }
