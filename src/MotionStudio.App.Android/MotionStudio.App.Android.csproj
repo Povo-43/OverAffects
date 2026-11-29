@@ -21,6 +21,14 @@
     <AndroidEnableGenericSharing>false</AndroidEnableGenericSharing>
     <AndroidEnableGenericValueTypeSharing>false</AndroidEnableGenericValueTypeSharing>
     <AndroidLinkMode>None</AndroidLinkMode>
+    <AndroidEnableIncrementalAot>false</AndroidEnableIncrementalAot>
+    <AndroidEnableInterpreter>false</AndroidEnableInterpreter>
+    <AndroidAotMode>None</AndroidAotMode>
+    <AndroidEnableAotProfiler>false</AndroidEnableAotProfiler>
+    <MonoDebuggerSupport>false</MonoDebuggerSupport>
+    <AndroidDexTool>d8</AndroidDexTool>
+    <AndroidDisableDesugaring>false</AndroidDisableDesugaring>
+    <AndroidEnableMultiDex>false</AndroidEnableMultiDex>
   </PropertyGroup>
 
   <ItemGroup>
