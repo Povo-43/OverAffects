@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>MotionStudio.App</RootNamespace>
     <AssemblyName>MotionStudio.App</AssemblyName>
-    <RuntimeIdentifiers>win-x64;linux-x64;android-x64;android-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,7 +20,6 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.0" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
@@ -32,7 +31,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Avalonia ビルドタスクで処理される XAML アセット -->
     <AvaloniaResource Include="Assets/**" />
     <AvaloniaResource Include="Styles/**" />
   </ItemGroup>
