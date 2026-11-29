@@ -93,3 +93,36 @@ public readonly record struct Color(byte R, byte G, byte B, byte A)
     public static Color White => new(255, 255, 255, 255);
     public static Color Transparent => new(0, 0, 0, 0);
 }
+
+/// <summary>レイヤー合成時のブレンドモード。</summary>
+public enum BlendMode
+{
+    /// <summary>通常合成 (ソースオーバー)。</summary>
+    Normal,
+    /// <summary>乗算。</summary>
+    Multiply,
+    /// <summary>スクリーン。</summary>
+    Screen,
+    /// <summary>オーバーレイ。</summary>
+    Overlay,
+    /// <strong>暗色。</strong>
+    Darken,
+    /// <summary>明色。</summary>
+    Lighten,
+    /// <summary>色乗算 (カラーダッジ)。</summary>
+    ColorDodge,
+    /// <summary>色焼き込み (カラーバーン)。</summary>
+    ColorBurn,
+    /// <summary>差分の絶対値。</summary>
+    Difference,
+    /// <summary>除外。</summary>
+    Exclusion,
+    /// <summary>色相。</summary>
+    Hue,
+    /// <summary>彩度。</summary>
+    Saturation,
+    /// <summary>カラー。</summary>
+    Color,
+    /// <summary>輝度。</summary>
+    Luminosity,
+}

@@ -5,6 +5,38 @@ using MotionStudio.Core.Animation;
 using MotionStudio.Core.Effects;
 using MotionStudio.Core.Media;
 
+/// <summary>レイヤーのマスク。パスに基づくクリップ領域を定義する。</summary>
+public sealed class Mask
+{
+    public string Id { get; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Mask 1";
+    /// <summary>マスク形状のポイント (ローカル座標、ポリゴン)。</summary>
+    public List<Vector2> Points { get; } = new();
+    /// <summary>マスクのフェザー (ぼかし) 量 (ピクセル)。</summary>
+    public float Feather { get; set; }
+    /// <summary>マスクの不透明度 (0..1)。</summary>
+    public float Opacity { get; set; } = 1f;
+    /// <summary>マスクを反転させるか (外側を残す)。</summary>
+    public bool Inverted { get; set; }
+    /// <summary>マスクが有効か。</summary>
+    public bool Enabled { get; set; } = true;
+    /// <summary>マスクモード: 加算/減算。</summary>
+    public MaskMode Mode { get; set; } = MaskMode.Add;
+}
+
+/// <summary>マスクの合成モード。</summary>
+public enum MaskMode
+{
+    /// <summary>マスク内部を表示 (加算)。</summary>
+    Add,
+    /// <summary>マスク内部を非表示 (減算)。</summary>
+    Subtract,
+    /// <summary>マスクと既存のマスクの交差。</summary>
+    Intersect,
+    /// <summary>マスクと既存のマスクの差分。</summary>
+    Difference,
+}
+
 /// <summary>レイヤーの状態フラグ。</summary>
 [Flags]
 public enum LayerFlags : byte
@@ -51,6 +83,10 @@ public abstract class Layer
     public Transform Transform { get; } = new();
     public PropertyAnimation Animation { get; } = new();
     public List<Effect> Effects { get; } = new();
+    public List<Mask> Masks { get; } = new();
+
+    /// <summary>レイヤー合成時のブレンドモード。</summary>
+    public BlendMode BlendMode { get; set; } = BlendMode.Normal;
 
     /// <summary>指定時刻でこのレイヤーがアクティブか (開始~終了範囲内)。</summary>
     public bool IsActiveAt(Time time) => time >= StartTime && time <= EndTime;

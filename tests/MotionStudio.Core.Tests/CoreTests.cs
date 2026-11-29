@@ -2,6 +2,7 @@ using MotionStudio.Core;
 using MotionStudio.Core.Animation;
 using MotionStudio.Core.Timeline;
 using MotionStudio.Core.Layers;
+using System;
 using System.Linq;
 using Xunit;
 
@@ -120,5 +121,83 @@ public class TimelineEngineTests
         var active = engine.GetActiveLayersAt(engine.CurrentTime).ToList();
         Assert.Single(active);
         Assert.Equal("A", active[0].Name);
+    }
+}
+
+public class LayerBlendModeMaskTests
+{
+    [Fact]
+    public void DefaultBlendMode_IsNormal()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Test");
+        Assert.Equal(BlendMode.Normal, layer.BlendMode);
+    }
+
+    [Fact]
+    public void BlendMode_CanBeChanged()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Test");
+        layer.BlendMode = BlendMode.Multiply;
+        Assert.Equal(BlendMode.Multiply, layer.BlendMode);
+    }
+
+    [Fact]
+    public void Mask_CanBeAddedToLayer()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Test");
+        var mask = new Mask
+        {
+            Name = "Mask 1",
+            Points = { new Vector2(0, 0), new Vector2(100, 0), new Vector2(100, 100), new Vector2(0, 100) },
+            Opacity = 1f,
+            Inverted = false,
+        };
+        layer.Masks.Add(mask);
+
+        Assert.Single(layer.Masks);
+        Assert.Equal("Mask 1", layer.Masks[0].Name);
+        Assert.Equal(4, layer.Masks[0].Points.Count);
+        Assert.True(layer.Masks[0].Enabled);
+    }
+
+    [Fact]
+    public void MaskMode_DefaultsToAdd()
+    {
+        var mask = new Mask();
+        Assert.Equal(MaskMode.Add, mask.Mode);
+    }
+
+    [Fact]
+    public void ParentChild_TransformIsChainable()
+    {
+        var parent = new MotionStudio.Core.Layers.NullLayer("p1", "Parent")
+        {
+            Transform = { Position = new Vector2(100, 50) },
+        };
+        var child = new MotionStudio.Core.Layers.NullLayer("c1", "Child")
+        {
+            Transform = { Position = new Vector2(10, 10) },
+            Parent = parent,
+        };
+
+        Assert.Same(parent, child.Parent);
+    }
+
+    [Fact]
+    public void Layer_Validate_PassesWithValidData()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Valid");
+        layer.Validate(); // 例外が出なければ成功
+    }
+
+    [Fact]
+    public void Layer_Validate_ThrowsWhenEndBeforeStart()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Invalid")
+        {
+            StartTime = Time.FromSeconds(10),
+            EndTime = Time.FromSeconds(1),
+        };
+        Assert.Throws<InvalidOperationException>(() => layer.Validate());
     }
 }

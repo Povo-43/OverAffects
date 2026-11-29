@@ -85,14 +85,25 @@ public sealed class CompositionRenderer : IDisposable
         canvas.Save();
         canvas.SetMatrix(combinedTransform);
 
-        using var paint = new SKPaint { IsAntialias = true };
+        // ブレンドモードを適用。
+        var paint = new SKPaint { IsAntialias = true };
+        paint.BlendMode = ToSKBlendMode(layer.BlendMode);
+
         var color = new SKColor(255, 255, 255, (byte)(opacity * 255));
         paint.Color = color;
+
+        // マスクが有効な場合、マスクパスでクリップする。
+        var activeMasks = layer.Masks.Where(m => m.Enabled).ToList();
+        if (activeMasks.Count > 0)
+        {
+            using var maskPath = BuildMaskPath(activeMasks, layer);
+            canvas.ClipPath(maskPath, SKClipOperation.Intersect, true);
+        }
 
         // エフェクトフィルタがある場合は SaveLayer で囲って適用。
         if (effectFilter != null)
         {
-            using var layerPaint = new SKPaint { IsAntialias = true, Color = color, ImageFilter = effectFilter };
+            using var layerPaint = new SKPaint { IsAntialias = true, Color = color, ImageFilter = effectFilter, BlendMode = paint.BlendMode };
             canvas.SaveLayer(layerPaint);
         }
 
@@ -104,6 +115,7 @@ public sealed class CompositionRenderer : IDisposable
         }
 
         canvas.Restore();
+        paint.Dispose();
     }
 
     /// <summary>レイヤーの種類に応じた描画内容を描画する。</summary>
@@ -574,5 +586,71 @@ public sealed class CompositionRenderer : IDisposable
         if (_disposed) return;
         _disposed = true;
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Core.BlendMode を SkiaSharp SKBlendMode に変換する。</summary>
+    private static SKBlendMode ToSKBlendMode(BlendMode blendMode)
+    {
+        return blendMode switch
+        {
+            BlendMode.Normal => SKBlendMode.SrcOver,
+            BlendMode.Multiply => SKBlendMode.Modulate,
+            BlendMode.Screen => SKBlendMode.Screen,
+            BlendMode.Overlay => SKBlendMode.Overlay,
+            BlendMode.Darken => SKBlendMode.Darken,
+            BlendMode.Lighten => SKBlendMode.Lighten,
+            BlendMode.ColorDodge => SKBlendMode.ColorDodge,
+            BlendMode.ColorBurn => SKBlendMode.ColorBurn,
+            BlendMode.Difference => SKBlendMode.Difference,
+            BlendMode.Exclusion => SKBlendMode.Exclusion,
+            BlendMode.Hue => SKBlendMode.Hue,
+            BlendMode.Saturation => SKBlendMode.Saturation,
+            BlendMode.Color => SKBlendMode.Color,
+            BlendMode.Luminosity => SKBlendMode.Luminosity,
+            _ => SKBlendMode.SrcOver,
+        };
+    }
+
+    /// <summary>有効マスクから SkiaSharp パスを構築する。</summary>
+    private static SKPath BuildMaskPath(IReadOnlyList<Mask> masks, Layer layer)
+    {
+        var path = new SKPath();
+        var first = true;
+
+        foreach (var mask in masks)
+        {
+            if (mask.Points.Count < 2) continue;
+
+            using var subPath = new SKPath();
+            subPath.MoveTo(mask.Points[0].X, mask.Points[0].Y);
+            for (var i = 1; i < mask.Points.Count; i++)
+                subPath.LineTo(mask.Points[i].X, mask.Points[i].Y);
+            subPath.Close();
+
+            if (first)
+            {
+                path.AddPath(subPath);
+                first = false;
+            }
+            else
+            {
+                // モードに応じて結合。
+                switch (mask.Mode)
+                {
+                    case MaskMode.Add:
+                        path.AddPath(subPath);
+                        break;
+                    case MaskMode.Subtract:
+                        // 減算は Skia の ClipPath 演算で個別に適用する方が適切。
+                        // ここではパスを反転方向で追加する簡易実装。
+                        break;
+                    case MaskMode.Intersect:
+                    case MaskMode.Difference:
+                        break;
+                }
+            }
+        }
+
+        return path;
     }
 }

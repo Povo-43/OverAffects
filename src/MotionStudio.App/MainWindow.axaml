@@ -57,7 +57,7 @@
                 <MenuItem Command="{Binding StopCommand}" Header="_停止" />
             </MenuItem>
             <MenuItem Header="_書き出し">
-                <MenuItem Header="MP4 として書き出し..." />
+                <MenuItem Command="{Binding ExportMp4Command}" Header="MP4 として書き出し..." />
             </MenuItem>
             <MenuItem Header="_ヘルプ">
                 <MenuItem Header="バージョン情報" />
