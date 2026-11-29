@@ -13,6 +13,14 @@
     <AndroidEnableSplashScreen>true</AndroidEnableSplashScreen>
     <AndroidEnableSvgAnimations>true</AndroidEnableSvgAnimations>
     <AndroidLinkMode>None</AndroidLinkMode>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <AndroidEnableProfileAot>false</AndroidEnableProfileAot>
+    <AndroidEnableAot>false</AndroidEnableAot>
+    <AndroidUseAotProfile>false</AndroidUseAotProfile>
+    <AndroidEnableManagedWrapperJni>false</AndroidEnableManagedWrapperJni>
+    <AndroidEnableGenericSharing>false</AndroidEnableGenericSharing>
+    <AndroidEnableGenericValueTypeSharing>false</AndroidEnableGenericValueTypeSharing>
+    <AndroidLinkMode>None</AndroidLinkMode>
   </PropertyGroup>
 
   <ItemGroup>
