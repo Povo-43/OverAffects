@@ -47,6 +47,10 @@
                 <MenuItem Command="{Binding AddSolidLayerCommand}" Header="単色レイヤーを追加" />
                 <MenuItem Command="{Binding AddNullLayerCommand}" Header="ヌルレイヤーを追加" />
                 <MenuItem Command="{Binding AddAdjustmentLayerCommand}" Header="調整レイヤーを追加" />
+                <Separator />
+                <MenuItem Command="{Binding Timeline.DuplicateSelectedCommand}" Header="選択レイヤーを複製" HotKey="Ctrl+D" />
+                <MenuItem Command="{Binding Timeline.SplitSelectedCommand}" Header="再生ヘッドで分割" HotKey="Ctrl+Shift+D" />
+                <MenuItem Command="{Binding RemoveSelectedLayerCommand}" Header="選択レイヤーを削除" HotKey="Delete" />
             </MenuItem>
             <MenuItem Header="_再生">
                 <MenuItem Command="{Binding TogglePlayCommand}" Header="_再生/一時停止" HotKey="Space" />

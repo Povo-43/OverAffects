@@ -3,14 +3,23 @@ namespace MotionStudio.App.ViewModels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotionStudio.Core;
+using MotionStudio.Core.Layers;
 using MotionStudio.Core.Timeline;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 
 /// <summary>タイムライン・再生ヘッドのViewModel。</summary>
 public partial class TimelineViewModel : ObservableObject
 {
     private TimelineEngine? _engine;
+    private Layer? _selectedLayerModel;
+
+    /// <summary>1レイヤー行の高さ (px)。</summary>
+    public const double RowHeight = 34;
+    /// <summary>ルーラーの高さ (px)。</summary>
+    public const double RulerHeight = 22;
 
     [ObservableProperty]
     private double _currentTimeSeconds;
@@ -27,14 +36,15 @@ public partial class TimelineViewModel : ObservableObject
     [ObservableProperty]
     private float[]? _waveformData;
 
-    private readonly double _pixelsPerSecond = 100.0;
-
-    public double PixelsPerSecond => _pixelsPerSecond;
+    [ObservableProperty]
+    private double _pixelsPerSecond = 100.0;
 
     public ObservableCollection<TimelineLayerViewModel> TimelineLayers { get; } = new();
     public List<TimeRulerMark> TimeRulerMarks { get; } = new();
 
-    public double RulerWidth => _engine?.Composition.Duration.ToSeconds() * _pixelsPerSecond ?? 400;
+    public double RulerWidth => _engine?.Composition.Duration.ToSeconds() * PixelsPerSecond ?? 400;
+
+    public TimelineLayerViewModel? SelectedTimelineLayer => TimelineLayers.FirstOrDefault(l => l.IsSelected);
 
     public IRelayCommand PlayCommand { get; }
     public IRelayCommand PauseCommand { get; }
@@ -43,6 +53,26 @@ public partial class TimelineViewModel : ObservableObject
     public IRelayCommand NextFrameCommand { get; }
     public IRelayCommand PreviousFrameCommand { get; }
     public IRelayCommand<double> SeekCommand { get; }
+    public IRelayCommand ZoomInCommand { get; }
+    public IRelayCommand ZoomOutCommand { get; }
+    public IRelayCommand SplitSelectedCommand { get; }
+    public IRelayCommand DuplicateSelectedCommand { get; }
+    public IRelayCommand DeleteSelectedCommand { get; }
+
+    /// <summary>タイムライン上でレイヤーが選択された (UI から)。</summary>
+    public event EventHandler<Layer?>? SelectedLayerChanged;
+
+    /// <summary>ドラッグでレイヤーの開始/終了時間が確定した (Undo 対象)。</summary>
+    public event EventHandler<LayerTimelineChangeEventArgs>? LayerTimeCommitted;
+
+    /// <summary>選択レイヤーを再生ヘッドで分割してほしい。</summary>
+    public event EventHandler? SplitRequested;
+
+    /// <summary>選択レイヤーを複製してほしい。</summary>
+    public event EventHandler? DuplicateRequested;
+
+    /// <summary>選択レイヤーを削除してほしい。</summary>
+    public event EventHandler? DeleteRequested;
 
     public TimelineViewModel()
     {
@@ -53,6 +83,11 @@ public partial class TimelineViewModel : ObservableObject
         NextFrameCommand = new RelayCommand(OnNextFrame);
         PreviousFrameCommand = new RelayCommand(OnPreviousFrame);
         SeekCommand = new RelayCommand<double>(OnSeek);
+        ZoomInCommand = new RelayCommand(OnZoomIn);
+        ZoomOutCommand = new RelayCommand(OnZoomOut);
+        SplitSelectedCommand = new RelayCommand(OnSplitSelected);
+        DuplicateSelectedCommand = new RelayCommand(OnDuplicateSelected);
+        DeleteSelectedCommand = new RelayCommand(OnDeleteSelected);
     }
 
     public void SetComposition(MotionStudio.Core.Composition comp)
@@ -75,38 +110,89 @@ public partial class TimelineViewModel : ObservableObject
         OnPropertyChanged(nameof(DurationSeconds));
         IsPlaying = engine.State == PlaybackState.Playing;
         BuildRulerMarks(engine.Composition);
+        RefreshLayers();
+    }
+
+    /// <summary>コンポジションのレイヤー一覧からタイムライン表示を作り直す。</summary>
+    public void RefreshLayers()
+    {
+        if (_engine == null) return;
 
         TimelineLayers.Clear();
         var index = 0;
-        foreach (var layer in engine.Composition.Layers)
+        foreach (var layer in _engine.Composition.Layers)
         {
-            var tlv = new TimelineLayerViewModel(layer)
+            TimelineLayers.Add(new TimelineLayerViewModel(layer)
             {
-                LeftPx = layer.StartTime.ToSeconds() * _pixelsPerSecond,
-                WidthPx = (layer.EndTime.ToSeconds() - layer.StartTime.ToSeconds()) * _pixelsPerSecond,
-                TopPx = index * 34
-            };
-            TimelineLayers.Add(tlv);
+                LeftPx = layer.StartTime.ToSeconds() * PixelsPerSecond,
+                WidthPx = Math.Max(3, (layer.EndTime.ToSeconds() - layer.StartTime.ToSeconds()) * PixelsPerSecond),
+                TopPx = index * RowHeight,
+                IsSelected = ReferenceEquals(layer, _selectedLayerModel),
+            });
             index++;
         }
+    }
+
+    /// <summary>ズーム倍率が変わったので表示位置を作り直す。</summary>
+    public void RefreshLayerPositions()
+    {
+        foreach (var item in TimelineLayers)
+        {
+            item.LeftPx = item.StartSeconds * PixelsPerSecond;
+            item.WidthPx = Math.Max(3, item.DurationSeconds * PixelsPerSecond);
+        }
+    }
+
+    /// <summary>UI 側からの選択状態を反映する (選択イベントは発火させない)。</summary>
+    public void SetSelectedLayer(Layer? layer)
+    {
+        _selectedLayerModel = layer;
+        foreach (var item in TimelineLayers)
+            item.IsSelected = ReferenceEquals(item.Layer, layer);
+    }
+
+    /// <summary>トラックの空き領域クリックで選択を解除する。</summary>
+    public void ClearSelection()
+    {
+        SetSelectedLayer(null);
+        SelectedLayerChanged?.Invoke(this, null);
+    }
+
+    /// <summary>コンポジションのフレームレート (スナップ用)。</summary>
+    public double FramesPerSecond => _engine?.Composition.FrameRate.Value ?? 30.0;
+
+    /// <summary>ルーラー/トラック上のピクセル位置へ再生ヘッドを移動する。</summary>
+    public void SeekToPixel(double pixelX)
+        => OnSeek(Math.Max(0, pixelX / PixelsPerSecond));
+
+    partial void OnPixelsPerSecondChanged(double value)
+    {
+        OnPropertyChanged(nameof(RulerWidth));
+        if (_engine != null) BuildRulerMarks(_engine.Composition);
+        RefreshLayerPositions();
     }
 
     private void BuildRulerMarks(MotionStudio.Core.Composition comp)
     {
         TimeRulerMarks.Clear();
-        var fps = comp.FrameRate.Value;
+
+        // 目盛りはズームに応じて 0.1/0.25/0.5/1/2/5/10/30/60 秒のきりの良い間隔にする。
         var totalSec = comp.Duration.ToSeconds();
-        var step = 1.0 / fps; // 1フレームごと
-        for (double t = 0; t <= totalSec; t += step)
+        var targetPx = 70.0;
+        var rawStep = targetPx / PixelsPerSecond;
+        var step = new[] { 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0 }.First(s => s >= rawStep);
+
+        for (double t = 0; t <= totalSec + 1e-9; t += step)
         {
-            TimeRulerMarks.Add(new TimeRulerMark(t, t * _pixelsPerSecond, t % 1 < 0.001));
+            var isMajor = Math.Abs(t % (step * 2)) < 1e-9 || step >= 1.0;
+            TimeRulerMarks.Add(new TimeRulerMark(Math.Round(t, 4), t * PixelsPerSecond, isMajor));
         }
     }
 
     private void UpdatePlayheadX()
     {
         if (_engine == null) return;
-        PlayheadX = _engine.CurrentTime.ToSeconds() * _pixelsPerSecond;
+        PlayheadX = _engine.CurrentTime.ToSeconds() * PixelsPerSecond;
     }
 
     public void Play()
@@ -161,16 +247,44 @@ public partial class TimelineViewModel : ObservableObject
     private void OnSeek(double seconds)
     {
         if (_engine == null) return;
-        _engine.Seek(Time.FromSeconds(seconds));
-        CurrentTimeSeconds = seconds;
+        var clamped = Math.Clamp(seconds, 0, DurationSeconds > 0 ? DurationSeconds : seconds);
+        _engine.Seek(Time.FromSeconds(clamped));
+        CurrentTimeSeconds = clamped;
         UpdatePlayheadX();
     }
 
-    public double FrameWidthPixels(double secondsPerPixel) => 1;
+    private void OnZoomIn() => PixelsPerSecond = Math.Clamp(PixelsPerSecond * 1.25, 10, 2000);
+    private void OnZoomOut() => PixelsPerSecond = Math.Clamp(PixelsPerSecond / 1.25, 10, 2000);
+
+    private void OnSplitSelected() => SplitRequested?.Invoke(this, EventArgs.Empty);
+    private void OnDuplicateSelected() => DuplicateRequested?.Invoke(this, EventArgs.Empty);
+    private void OnDeleteSelected() => DeleteRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>タイムラインのドラッグ操作でレイヤー選択を更新する。</summary>
+    public void SelectLayer(TimelineLayerViewModel item)
+    {
+        foreach (var other in TimelineLayers)
+            other.IsSelected = ReferenceEquals(other, item);
+
+        _selectedLayerModel = item.Layer;
+        SelectedLayerChanged?.Invoke(this, item.Layer);
+    }
+
+    /// <summary>ドラッグ中の時間変更を即時モデルへ反映する (確定時に LayerTimeCommitted を発火)。</summary>
+    public void CommitLayerTime(TimelineLayerViewModel item, Time oldStart, Time oldEnd, Time newStart, Time newEnd)
+    {
+        item.Layer.StartTime = newStart;
+        item.Layer.EndTime = newEnd;
+        item.StartSeconds = newStart.ToSeconds();
+        item.EndSeconds = newEnd.ToSeconds();
+        item.LeftPx = newStart.ToSeconds() * PixelsPerSecond;
+        item.WidthPx = Math.Max(3, (newEnd.ToSeconds() - newStart.ToSeconds()) * PixelsPerSecond);
+        LayerTimeCommitted?.Invoke(this, new LayerTimelineChangeEventArgs(item.Layer, oldStart, oldEnd, newStart, newEnd));
+    }
 }
 
 /// <summary>タイムライン上の1レイヤー表示。</summary>
-public sealed class TimelineLayerViewModel
+public partial class TimelineLayerViewModel : ObservableObject
 {
     public TimelineLayerViewModel(MotionStudio.Core.Layers.Layer layer)
     {
@@ -178,17 +292,41 @@ public sealed class TimelineLayerViewModel
         Name = layer.Name;
         StartSeconds = layer.StartTime.ToSeconds();
         EndSeconds = layer.EndTime.ToSeconds();
+        ColorHex = LayerColor.For(layer.Type);
+        KindName = layer.Type.ToString();
     }
 
     public MotionStudio.Core.Layers.Layer Layer { get; }
     public string Name { get; }
-    public double StartSeconds { get; }
-    public double EndSeconds { get; }
+    public string ColorHex { get; }
+    public string KindName { get; }
+
+    public double StartSeconds { get; set; }
+    public double EndSeconds { get; set; }
     public double DurationSeconds => EndSeconds - StartSeconds;
-    public double LeftPx { get; set; }
-    public double WidthPx { get; set; }
-    public double TopPx { get; set; }
-    public bool IsSelected { get; set; }
+
+    [ObservableProperty] private double _leftPx;
+    [ObservableProperty] private double _widthPx;
+    [ObservableProperty] private double _topPx;
+    [ObservableProperty] private bool _isSelected;
+}
+
+/// <summary>レイヤー種別ごとのトラック色。</summary>
+public static class LayerColor
+{
+    public static string For(LayerType type) => type switch
+    {
+        LayerType.Video => "#8A5CF6",
+        LayerType.Audio => "#3FB950",
+        LayerType.Image => "#2F81F7",
+        LayerType.Text => "#E3B341",
+        LayerType.Shape => "#39C5CF",
+        LayerType.Solid => "#6E7681",
+        LayerType.Null => "#A9A9A9",
+        LayerType.Composition => "#DB61A2",
+        LayerType.Adjustment => "#F0883E",
+        _ => "#6E7681",
+    };
 }
 
 /// <summary>時間ルーラーの目盛り。</summary>
@@ -208,6 +346,26 @@ public sealed class TimeRulerMark
     public string Label { get; }
 }
 
+/// <summary>レイヤーの時間変更確定イベント。</summary>
+public sealed class LayerTimelineChangeEventArgs : EventArgs
+{
+    public LayerTimelineChangeEventArgs(Layer layer, Time oldStart, Time oldEnd, Time newStart, Time newEnd)
+    {
+        Layer = layer;
+        OldStart = oldStart;
+        OldEnd = oldEnd;
+        NewStart = newStart;
+        NewEnd = newEnd;
+    }
+
+    public Layer Layer { get; }
+    public Time OldStart { get; }
+    public Time OldEnd { get; }
+    public Time NewStart { get; }
+    public Time NewEnd { get; }
+}
+
+/// <summary>インスペクターのViewModel。</summary>
 public partial class InspectorViewModel : ObservableObject
 {
     private LayerViewModel? _selectedLayer;

@@ -1,88 +1,413 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using MotionStudio.App.ViewModels;
+using MotionStudio.Core;
+using MotionStudio.Core.Layers;
 using System;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 
 namespace MotionStudio.App.Views;
 
+/// <summary>
+/// タイムラインパネル。ルーラー・レイヤートラック・波形・プレイヘッドを描画し、
+/// ドラッグによる移動/トリム、クリックによるシークと選択を提供する。
+/// </summary>
 public partial class TimelinePanel : UserControl
 {
+    private enum DragMode { None, Seek, Move, TrimStart, TrimEnd }
+
     private TimelineViewModel? _vm;
     private Canvas? _canvas;
+    private Rectangle? _playhead;
+
+    private DragMode _dragMode = DragMode.None;
+    private TimelineLayerViewModel? _dragItem;
+    private Point _dragStartPoint;
+    private Time _dragOriginalStart;
+    private Time _dragOriginalEnd;
 
     public TimelinePanel()
     {
         AvaloniaXamlLoader.Load(this);
         _canvas = this.Find<Canvas>("TimelineCanvas");
+
         if (DataContext is TimelineViewModel vm)
         {
             _vm = vm;
-            vm.PropertyChanged += OnViewModelPropertyChanged;
-            DrawWaveform(vm.WaveformData);
+            HookViewModel(vm);
         }
+
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is TimelineViewModel vm)
+            {
+                _vm = vm;
+                HookViewModel(vm);
+                Redraw();
+            }
+        };
+    }
+
+    private void HookViewModel(TimelineViewModel vm)
+    {
+        vm.PropertyChanged -= OnViewModelPropertyChanged;
+        vm.PropertyChanged += OnViewModelPropertyChanged;
+
+        if (_subscribedLayers is null)
+        {
+            _subscribedLayers = vm.TimelineLayers;
+            _subscribedLayers.CollectionChanged += OnTimelineLayersChanged;
+        }
+
+        Redraw();
+    }
+
+    private ObservableCollection<TimelineLayerViewModel>? _subscribedLayers;
+
+    private void OnTimelineLayersChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (var item in _vm?.TimelineLayers ?? Enumerable.Empty<TimelineLayerViewModel>())
+        {
+            item.PropertyChanged -= OnLayerPropertyChanged;
+            item.PropertyChanged += OnLayerPropertyChanged;
+        }
+        Redraw();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TimelineViewModel.WaveformData) && sender is TimelineViewModel vm)
+        if (_vm == null) return;
+        if (e.PropertyName == nameof(TimelineViewModel.WaveformData) ||
+            e.PropertyName == nameof(TimelineViewModel.PixelsPerSecond) ||
+            e.PropertyName == nameof(TimelineViewModel.RulerWidth) ||
+            e.PropertyName == nameof(TimelineViewModel.PlayheadX) ||
+            e.PropertyName == nameof(TimelineViewModel.DurationSeconds))
         {
-            DrawWaveform(vm.WaveformData);
+            Redraw();
         }
     }
 
-    private void DrawWaveform(float[]? peaks)
+    private void OnLayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_canvas == null || peaks == null || peaks.Length == 0 || _vm == null) return;
+        if (e.PropertyName is nameof(TimelineLayerViewModel.LeftPx)
+            or nameof(TimelineLayerViewModel.WidthPx)
+            or nameof(TimelineLayerViewModel.TopPx)
+            or nameof(TimelineLayerViewModel.IsSelected))
+        {
+            Redraw();
+        }
+    }
 
-        // 既存の波形パスを削除。
-        var existing = _canvas.Children.OfType<Avalonia.Controls.Shapes.Path>().Where(p => p.Name == "WaveformPath").ToList();
-        foreach (var p in existing) _canvas.Children.Remove(p);
+    // ---- 描画 ----
 
+    private void Redraw()
+    {
+        if (_canvas == null || _vm == null) return;
+
+        var rulerHeight = TimelineViewModel.RulerHeight;
+        var rowCount = Math.Max(1, _vm.TimelineLayers.Count);
+        var height = Math.Max(200, rulerHeight + rowCount * TimelineViewModel.RowHeight + 24);
+        _canvas.Height = height;
+
+        var children = _canvas.Children;
+        children.Clear();
+
+        // ルーラー
+        var ruler = new Rectangle
+        {
+            Width = Math.Max(_canvas.Width, 1),
+            Height = rulerHeight,
+            Fill = new SolidColorBrush(Avalonia.Media.Color.FromRgb(0x2A, 0x2A, 0x2A)),
+        };
+        Canvas.SetLeft(ruler, 0);
+        Canvas.SetTop(ruler, 0);
+        children.Add(ruler);
+
+        foreach (var mark in _vm.TimeRulerMarks)
+        {
+            var tick = new Rectangle
+            {
+                Width = 1,
+                Height = mark.IsMajor ? rulerHeight : rulerHeight / 2,
+                Fill = new SolidColorBrush(Avalonia.Media.Color.FromRgb(0x55, 0x55, 0x55)),
+            };
+            Canvas.SetLeft(tick, mark.Position);
+            Canvas.SetTop(tick, 0);
+            children.Add(tick);
+
+            if (mark.IsMajor && !string.IsNullOrEmpty(mark.Label))
+            {
+                var label = new TextBlock
+                {
+                    Text = mark.Label,
+                    FontSize = 9,
+                    Foreground = new SolidColorBrush(Avalonia.Media.Color.FromRgb(0xA9, 0xA9, 0xA9)),
+                    Margin = new Thickness(3, 1, 0, 0),
+                };
+                Canvas.SetLeft(label, mark.Position);
+                Canvas.SetTop(label, 2);
+                children.Add(label);
+            }
+        }
+
+        // レイヤー行のガイド線
+        for (var i = 0; i <= _vm.TimelineLayers.Count; i++)
+        {
+            var line = new Rectangle
+            {
+                Width = Math.Max(_canvas.Width, 1),
+                Height = 1,
+                Fill = new SolidColorBrush(Avalonia.Media.Color.FromRgb(0x24, 0x24, 0x24)),
+            };
+            Canvas.SetLeft(line, 0);
+            Canvas.SetTop(line, rulerHeight + i * TimelineViewModel.RowHeight);
+            children.Add(line);
+        }
+
+        // レイヤーバー
+        foreach (var item in _vm.TimelineLayers)
+        {
+            var color = Avalonia.Media.Color.Parse(item.ColorHex);
+            var bar = new Border
+            {
+                Height = TimelineViewModel.RowHeight - 6,
+                CornerRadius = new CornerRadius(3),
+                Background = new SolidColorBrush(color) { Opacity = item.IsSelected ? 0.95 : 0.65 },
+                BorderBrush = item.IsSelected
+                    ? new SolidColorBrush(Colors.White)
+                    : new SolidColorBrush(color),
+                BorderThickness = new Thickness(item.IsSelected ? 2 : 1),
+                Child = new TextBlock
+                {
+                    Text = $"{item.Name}  ({item.KindName})",
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(Colors.White),
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                    Margin = new Thickness(6, 0, 4, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                },
+            };
+            Canvas.SetLeft(bar, item.LeftPx);
+            Canvas.SetTop(bar, rulerHeight + item.TopPx + 3);
+            children.Add(bar);
+        }
+
+        // 音声波形 (音声レイヤー行の中央に描画)
+        if (_vm.WaveformData is { Length: > 0 } peaks)
+        {
+            var audioRow = _vm.TimelineLayers.FirstOrDefault(l => l.Layer is AudioLayer)
+                        ?? _vm.TimelineLayers.FirstOrDefault();
+            if (audioRow != null)
+            {
+                var path = BuildWaveformPath(peaks, audioRow);
+                if (path != null) children.Add(path);
+            }
+        }
+
+        // プレイヘッド
+        _playhead = new Rectangle
+        {
+            Width = 2,
+            Height = height,
+            Fill = new SolidColorBrush(Avalonia.Media.Color.Parse("#FF0044")),
+            IsHitTestVisible = false,
+        };
+        Canvas.SetLeft(_playhead, _vm.PlayheadX);
+        Canvas.SetTop(_playhead, 0);
+        children.Add(_playhead);
+    }
+
+    private Avalonia.Controls.Shapes.Path? BuildWaveformPath(float[] peaks, TimelineLayerViewModel row)
+    {
+        if (_vm == null || _canvas == null) return null;
         var durationSec = _vm.DurationSeconds;
-        if (durationSec <= 0) return;
+        if (durationSec <= 0) return null;
 
-        var pixelsPerSecond = _vm.PixelsPerSecond;
-        var centerY = 14f;
-        var amplitude = 10f;
+        var centerY = TimelineViewModel.RulerHeight + row.TopPx + TimelineViewModel.RowHeight / 2;
+        var amplitude = (TimelineViewModel.RowHeight - 8) / 2f;
 
-        var stream = new StreamGeometry();
-        using (var ctx = stream.Open())
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
         {
             var first = true;
             for (var i = 0; i < peaks.Length; i++)
             {
                 var seconds = i * durationSec / peaks.Length;
-                var x = seconds * pixelsPerSecond;
+                var x = seconds * _vm.PixelsPerSecond;
                 var p = Math.Clamp(peaks[i], 0f, 1f);
                 var y = centerY - p * amplitude;
 
                 if (first)
                 {
                     ctx.BeginFigure(new Point(x, centerY), false);
-                    ctx.LineTo(new Point(x, y));
                     first = false;
                 }
-                else
-                {
-                    ctx.LineTo(new Point(x, y));
-                }
+                ctx.LineTo(new Point(x, y));
             }
         }
 
-        var path = new Avalonia.Controls.Shapes.Path
+        return new Avalonia.Controls.Shapes.Path
         {
-            Name = "WaveformPath",
-            Data = stream,
-            Stroke = new SolidColorBrush(Color.FromRgb(0, 200, 255)),
+            Data = geometry,
+            Stroke = new SolidColorBrush(Avalonia.Media.Color.FromRgb(0x00, 0xC8, 0xFF)),
             StrokeThickness = 1,
             Opacity = 0.8,
+            IsHitTestVisible = false,
         };
-        Canvas.SetLeft(path, 0);
-        Canvas.SetTop(path, 0);
-        _canvas.Children.Add(path);
+    }
+
+    // ---- ポインタ操作 ----
+
+    private void OnCanvasPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_canvas == null || _vm == null) return;
+        var point = e.GetCurrentPoint(_canvas);
+        if (!point.Properties.IsLeftButtonPressed) return;
+
+        var position = point.Position;
+        var rulerHeight = TimelineViewModel.RulerHeight;
+
+        // ルーラー上はシーク
+        if (position.Y <= rulerHeight)
+        {
+            _dragMode = DragMode.Seek;
+            _dragStartPoint = position;
+            _vm.SeekToPixel(position.X);
+            _canvas.Cursor = new Cursor(StandardCursorType.SizeWestEast);
+            e.Pointer.Capture(_canvas);
+            return;
+        }
+
+        // レイヤーバーのヒットテスト
+        var item = HitTest(position);
+        if (item == null)
+        {
+            _vm.ClearSelection();
+            return;
+        }
+
+        _vm.SelectLayer(item);
+
+        var grip = DragMode.Move;
+        if (position.X <= item.LeftPx + 8) grip = DragMode.TrimStart;
+        else if (position.X >= item.LeftPx + item.WidthPx - 8) grip = DragMode.TrimEnd;
+
+        _dragMode = grip;
+        _dragItem = item;
+        _dragStartPoint = position;
+        _dragOriginalStart = item.Layer.StartTime;
+        _dragOriginalEnd = item.Layer.EndTime;
+        _canvas.Cursor = grip switch
+        {
+            DragMode.TrimStart => new Cursor(StandardCursorType.SizeWestEast),
+            DragMode.TrimEnd => new Cursor(StandardCursorType.SizeWestEast),
+            _ => new Cursor(StandardCursorType.SizeAll),
+        };
+        e.Pointer.Capture(_canvas);
+    }
+
+    private void OnCanvasPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_canvas == null || _vm == null || _dragMode == DragMode.None) return;
+        var position = e.GetPosition(_canvas);
+
+        if (_dragMode == DragMode.Seek)
+        {
+            _vm.SeekToPixel(position.X);
+            return;
+        }
+
+        if (_dragItem == null) return;
+        var dxSeconds = (position.X - _dragStartPoint.X) / _vm.PixelsPerSecond;
+        var snap = 1.0 / _vm.FramesPerSecond;
+
+        var newStart = _dragOriginalStart;
+        var newEnd = _dragOriginalEnd;
+
+        switch (_dragMode)
+        {
+            case DragMode.Move:
+            {
+                // 0 秒より前に移動させない
+                var rawDeltaSeconds = Math.Round(dxSeconds / snap) * snap;
+                var maxBackSeconds = -_dragOriginalStart.ToSeconds();
+                if (rawDeltaSeconds < maxBackSeconds) rawDeltaSeconds = maxBackSeconds;
+                var delta = Time.FromSeconds(rawDeltaSeconds);
+                newStart = _dragOriginalStart + delta;
+                newEnd = _dragOriginalEnd + delta;
+                break;
+            }
+            case DragMode.TrimStart:
+            {
+                var delta = Time.FromSeconds(Math.Round(dxSeconds / snap) * snap);
+                var candidate = _dragOriginalStart + delta;
+                var limit = _dragOriginalEnd - Time.FromSeconds(snap);
+                if (candidate < Time.Zero) candidate = Time.Zero;
+                if (candidate > limit) candidate = limit;
+                newStart = candidate;
+                break;
+            }
+            case DragMode.TrimEnd:
+            {
+                var delta = Time.FromSeconds(Math.Round(dxSeconds / snap) * snap);
+                var candidate = _dragOriginalEnd + delta;
+                var limit = _dragOriginalStart + Time.FromSeconds(snap);
+                if (candidate < limit) candidate = limit;
+                newEnd = candidate;
+                break;
+            }
+        }
+
+        // ドラッグ中は即時モデルへ反映 (確定時に Undo コマンドとして登録)
+        _dragItem.Layer.StartTime = newStart;
+        _dragItem.Layer.EndTime = newEnd;
+        _dragItem.StartSeconds = newStart.ToSeconds();
+        _dragItem.EndSeconds = newEnd.ToSeconds();
+        _dragItem.LeftPx = newStart.ToSeconds() * _vm.PixelsPerSecond;
+        _dragItem.WidthPx = Math.Max(3, (newEnd.ToSeconds() - newStart.ToSeconds()) * _vm.PixelsPerSecond);
+    }
+
+    private void OnCanvasPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        EndDrag();
+    }
+
+    private void OnCanvasPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        EndDrag();
+    }
+
+    private void EndDrag()
+    {
+        if (_vm != null && _dragMode != DragMode.None && _dragMode != DragMode.Seek && _dragItem != null)
+        {
+            _vm.CommitLayerTime(_dragItem, _dragOriginalStart, _dragOriginalEnd, _dragItem.Layer.StartTime, _dragItem.Layer.EndTime);
+        }
+
+        _dragMode = DragMode.None;
+        _dragItem = null;
+        if (_canvas != null) _canvas.Cursor = Cursor.Default;
+    }
+
+    private TimelineLayerViewModel? HitTest(Point position)
+    {
+        if (_vm == null) return null;
+        var rulerHeight = TimelineViewModel.RulerHeight;
+
+        foreach (var item in _vm.TimelineLayers)
+        {
+            var top = rulerHeight + item.TopPx;
+            if (position.Y < top || position.Y > top + TimelineViewModel.RowHeight) continue;
+            if (position.X >= item.LeftPx - 4 && position.X <= item.LeftPx + item.WidthPx + 4)
+                return item;
+        }
+        return null;
     }
 }

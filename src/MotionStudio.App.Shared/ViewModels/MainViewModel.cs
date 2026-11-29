@@ -66,6 +66,25 @@ public partial class MainViewModel : ObservableObject
             if (e.PropertyName == nameof(TimelineViewModel.CurrentTimeSeconds))
                 RequestPreview(Timeline.CurrentTimeSeconds);
         };
+
+        // タイムライン <-> 選択状態 / 編集操作の接続
+        Timeline.SelectedLayerChanged += (_, layer) =>
+        {
+            var layerVm = Composition.Layers.FirstOrDefault(l => l.Model == layer);
+            Composition.SelectedLayer = layerVm;
+            Inspector.SelectedLayer = layerVm;
+        };
+        Composition.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CompositionViewModel.SelectedLayer))
+                Timeline.SetSelectedLayer(Composition.SelectedLayer?.Model);
+        };
+        Composition.Layers.CollectionChanged += (_, _) => Timeline.RefreshLayers();
+        Timeline.LayerTimeCommitted += (_, e) =>
+            _commandHistory.Execute(new LayerTimeCommand(e.Layer, e.OldStart, e.OldEnd, e.NewStart, e.NewEnd));
+        Timeline.SplitRequested += (_, _) => OnSplitSelectedLayer();
+        Timeline.DuplicateRequested += (_, _) => OnDuplicateSelectedLayer();
+        Timeline.DeleteRequested += (_, _) => OnRemoveSelectedLayer();
         RequestPreview(0);
 
         NewCompositionCommand = new RelayCommand(OnNewComposition);
@@ -312,6 +331,33 @@ public partial class MainViewModel : ObservableObject
         comp.RemoveLayer(selected.Model.Id);
         Composition.RefreshLayers();
         if (Composition.SelectedLayer?.Model.Id == selected.Model.Id) Inspector.SelectedLayer = null;
+    }
+
+    private void OnSplitSelectedLayer()
+    {
+        var comp = Composition.ActiveComposition;
+        var selected = Composition.SelectedLayer;
+        if (comp == null || selected == null) return;
+
+        var splitTime = Time.FromSeconds(Timeline.CurrentTimeSeconds);
+        if (splitTime <= selected.Model.StartTime || splitTime >= selected.Model.EndTime) return;
+
+        _commandHistory.Execute(new SplitLayerCommand(comp, selected.Model, splitTime));
+        Composition.RefreshLayers();
+    }
+
+    private void OnDuplicateSelectedLayer()
+    {
+        var comp = Composition.ActiveComposition;
+        var selected = Composition.SelectedLayer;
+        if (comp == null || selected == null) return;
+
+        var command = new DuplicateLayerCommand(comp, selected.Model);
+        _commandHistory.Execute(command);
+        Composition.RefreshLayers();
+
+        var cloneVm = Composition.Layers.FirstOrDefault(l => l.Model == command.Clone);
+        if (cloneVm != null) Composition.SelectedLayer = cloneVm;
     }
 
     private void OnPlay() => Timeline.Play();

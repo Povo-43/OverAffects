@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <RootNamespace>MotionStudio</RootNamespace>
     <AnalysisLevel>latest-Recommended</AnalysisLevel>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
   </PropertyGroup>
 
   <!-- Common NuGet source configuration -->
