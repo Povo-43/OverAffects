@@ -22,15 +22,12 @@
     <AndroidEnableGenericValueTypeSharing>false</AndroidEnableGenericValueTypeSharing>
     <AndroidLinkMode>None</AndroidLinkMode>
     <AndroidEnableIncrementalAot>false</AndroidEnableIncrementalAot>
-    <AndroidEnableInterpreter>false</AndroidEnableInterpreter>
+    <AndroidEnableInterpreter>true</AndroidEnableInterpreter>
     <AndroidEnableAotProfiler>false</AndroidEnableAotProfiler>
     <MonoDebuggerSupport>false</MonoDebuggerSupport>
     <AndroidDexTool>d8</AndroidDexTool>
     <AndroidDisableDesugaring>false</AndroidDisableDesugaring>
     <AndroidEnableMultiDex>false</AndroidEnableMultiDex>
-    <AndroidEnableIncrementalAot>false</AndroidEnableIncrementalAot>
-    <AndroidEnableProfileAot>false</AndroidEnableProfileAot>
-    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
     <AndroidEnableAot>false</AndroidEnableAot>
     <AndroidUseAotProfile>false</AndroidUseAotProfile>
     <AndroidEnableManagedWrapperJni>false</AndroidEnableManagedWrapperJni>
@@ -38,13 +35,12 @@
     <AndroidEnableGenericValueTypeSharing>false</AndroidEnableGenericValueTypeSharing>
     <AndroidLinkMode>None</AndroidLinkMode>
     <AndroidEnableIncrementalAot>false</AndroidEnableIncrementalAot>
-    <AndroidEnableInterpreter>false</AndroidEnableInterpreter>
+    <AndroidEnableInterpreter>true</AndroidEnableInterpreter>
     <AndroidEnableAotProfiler>false</AndroidEnableAotProfiler>
     <MonoDebuggerSupport>false</MonoDebuggerSupport>
     <AndroidDexTool>d8</AndroidDexTool>
     <AndroidDisableDesugaring>false</AndroidDisableDesugaring>
     <AndroidEnableMultiDex>false</AndroidEnableMultiDex>
-    <AndroidAotMode>Normal</AndroidAotMode>
     <AndroidEnableAot>false</AndroidEnableAot>
     <AndroidUseAotProfile>false</AndroidUseAotProfile>
     <AndroidEnableManagedWrapperJni>false</AndroidEnableManagedWrapperJni>
@@ -52,7 +48,7 @@
     <AndroidEnableGenericValueTypeSharing>false</AndroidEnableGenericValueTypeSharing>
     <AndroidLinkMode>None</AndroidLinkMode>
     <AndroidEnableIncrementalAot>false</AndroidEnableIncrementalAot>
-    <AndroidEnableInterpreter>false</AndroidEnableInterpreter>
+    <AndroidEnableInterpreter>true</AndroidEnableInterpreter>
     <AndroidEnableAotProfiler>false</AndroidEnableAotProfiler>
     <MonoDebuggerSupport>false</MonoDebuggerSupport>
     <AndroidDexTool>d8</AndroidDexTool>
