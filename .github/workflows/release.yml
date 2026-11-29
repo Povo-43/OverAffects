@@ -65,9 +65,12 @@ jobs:
 
       - name: Verify Linux build file exists
         run: |
+          echo "=== publish/linux-x64 contents ==="
+          ls -la publish/linux-x64/ 2>/dev/null || echo "Directory not found"
+          echo "=== find MotionStudio* ==="
+          find publish/ -name "MotionStudio*" -type f 2>/dev/null || echo "No MotionStudio files found"
           if [ ! -f "publish/linux-x64/MotionStudio.App" ]; then
-            echo "ERROR: Linux build file not found!"
-            ls -la publish/linux-x64/ || true
+            echo "ERROR: Linux build file not found at expected path!"
             exit 1
           fi
           echo "Linux build file found: publish/linux-x64/MotionStudio.App"
