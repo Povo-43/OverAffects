@@ -63,43 +63,42 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify Linux build file exists
+      - name: Find Linux build output
+        id: find_linux
         run: |
-          echo "=== Working directory ==="
-          pwd
-          echo "=== Full publish directory tree ==="
-          find publish/ -type f 2>/dev/null || echo "No files found in publish/"
-          echo "=== bin directory MotionStudio files ==="
-          find src/MotionStudio.App/bin -name "MotionStudio*" -type f 2>/dev/null || echo "No MotionStudio files in bin"
-          echo "=== publish/linux-x64 contents ==="
-          ls -la publish/linux-x64/ 2>/dev/null || echo "Directory not found"
-          if [ ! -f "publish/linux-x64/MotionStudio.App" ]; then
-            echo "ERROR: Linux build file not found at expected path!"
+          FILE=$(find publish/linux-x64 -name "MotionStudio.App" -type f 2>/dev/null | head -1)
+          if [ -z "$FILE" ]; then
+            echo "ERROR: Linux executable not found!"
+            find publish/ -type f | head -20
             exit 1
           fi
-          echo "Linux build file found: publish/linux-x64/MotionStudio.App"
+          echo "file=$FILE" >> $GITHUB_OUTPUT
+          echo "Linux executable: $FILE"
 
       - name: Upload Linux build
         uses: softprops/action-gh-release@v1
         with:
-          files: publish/linux-x64/MotionStudio.App
+          files: ${{ steps.find_linux.outputs.file }}
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify Windows build file exists
+      - name: Find Windows build output
+        id: find_windows
         run: |
-          if [ ! -f "publish/win-x64/MotionStudio.App.exe" ]; then
-            echo "ERROR: Windows build file not found!"
-            ls -la publish/win-x64/ || true
+          FILE=$(find publish/win-x64 -name "MotionStudio.App.exe" -type f 2>/dev/null | head -1)
+          if [ -z "$FILE" ]; then
+            echo "ERROR: Windows executable not found!"
+            find publish/ -type f | head -20
             exit 1
           fi
-          echo "Windows build file found: publish/win-x64/MotionStudio.App.exe"
+          echo "file=$FILE" >> $GITHUB_OUTPUT
+          echo "Windows executable: $FILE"
 
       - name: Upload Windows build
         uses: softprops/action-gh-release@v1
         with:
-          files: publish/win-x64/MotionStudio.App.exe
+          files: ${{ steps.find_windows.outputs.file }}
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
