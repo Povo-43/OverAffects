@@ -16,15 +16,25 @@ public sealed class CompositionRenderer : IDisposable
 {
     private readonly ILogger _logger;
     private readonly Func<IMediaSource, SKImage?>? _mediaImageResolver;
+    private readonly Func<IMediaSource, Time, SKImage?>? _videoFrameResolver;
+    private readonly IVideoFrameCache? _videoFrameCache;
     private bool _disposed;
 
     /// <summary>コンストラクタ。</summary>
     /// <param name="logger">ロガー（未指定時は既定の DebugLogger）。</param>
-    /// <param name="mediaImageResolver">メディアソースから SKImage を解決する関数（未指定時はファイルパスから読み込む既定処理）。</param>
-    public CompositionRenderer(ILogger? logger = null, Func<IMediaSource, SKImage?>? mediaImageResolver = null)
+    /// <param name="mediaImageResolver">静止画メディアソースから SKImage を解決する関数。</param>
+    /// <param name="videoFrameResolver">動画メディアソースの指定時刻フレームを SKImage として解決する関数。</param>
+    /// <param name="videoFrameCache">動画フレームキャッシュ（未指定時は内部で新規作成）。</param>
+    public CompositionRenderer(
+        ILogger? logger = null,
+        Func<IMediaSource, SKImage?>? mediaImageResolver = null,
+        Func<IMediaSource, Time, SKImage?>? videoFrameResolver = null,
+        IVideoFrameCache? videoFrameCache = null)
     {
         _logger = logger ?? new DebugLogger();
         _mediaImageResolver = mediaImageResolver ?? ResolveMediaImageFromFile;
+        _videoFrameResolver = videoFrameResolver;
+        _videoFrameCache = videoFrameCache;
     }
 
     /// <summary>コンポジションをレンダリングして SKImage を取得する。</summary>
@@ -32,8 +42,9 @@ public sealed class CompositionRenderer : IDisposable
     /// <param name="time">描画時刻。</param>
     /// <param name="width">出力幅（未指定時はコンポジション幅）。</param>
     /// <param name="height">出力高さ（未指定時はコンポジション高さ）。</param>
+    /// <param name="waveformData">オーディオレイヤーIDごとの波形ピークデータ（0..1、セグメント単位）。</param>
     /// <returns>レンダリング結果の画像。</returns>
-    public SKImage RenderComposition(Composition composition, Time time, int? width = null, int? height = null)
+    public SKImage RenderComposition(Composition composition, Time time, int? width = null, int? height = null, IDictionary<string, float[]>? waveformData = null)
     {
         if (composition == null) throw new ArgumentNullException(nameof(composition));
 
@@ -60,7 +71,7 @@ public sealed class CompositionRenderer : IDisposable
             try
             {
                 var combinedTransform = ComputeCombinedTransform(layer);
-                RenderLayer(canvas, layer, time, combinedTransform);
+                RenderLayer(canvas, layer, time, combinedTransform, waveformData);
             }
             catch (Exception ex)
             {
@@ -72,7 +83,7 @@ public sealed class CompositionRenderer : IDisposable
     }
 
     /// <summary>レイヤー単体をレンダリングする。</summary>
-    private void RenderLayer(SKCanvas canvas, Layer layer, Time time, SKMatrix combinedTransform)
+    private void RenderLayer(SKCanvas canvas, Layer layer, Time time, SKMatrix combinedTransform, IDictionary<string, float[]>? waveformData = null)
     {
         // 有効不透明度 = レイヤー不透明度 × トランスフォーム不透明度（アニメーション適用）
         var transformOpacity = layer.Transform.GetOpacityAt(time, layer.Animation);
@@ -107,7 +118,7 @@ public sealed class CompositionRenderer : IDisposable
             canvas.SaveLayer(layerPaint);
         }
 
-        DrawLayerContent(canvas, layer, time, paint);
+        DrawLayerContent(canvas, layer, time, paint, waveformData);
 
         if (effectFilter != null)
         {
@@ -119,7 +130,7 @@ public sealed class CompositionRenderer : IDisposable
     }
 
     /// <summary>レイヤーの種類に応じた描画内容を描画する。</summary>
-    private void DrawLayerContent(SKCanvas canvas, Layer layer, Time time, SKPaint paint)
+    private void DrawLayerContent(SKCanvas canvas, Layer layer, Time time, SKPaint paint, IDictionary<string, float[]>? waveformData = null)
     {
         switch (layer.Type)
         {
@@ -130,7 +141,7 @@ public sealed class CompositionRenderer : IDisposable
                 DrawVideoLayer(canvas, (VideoLayer)layer, time, paint);
                 break;
             case LayerType.Audio:
-                DrawAudioLayer(canvas, (AudioLayer)layer, paint);
+                DrawAudioLayer(canvas, (AudioLayer)layer, paint, waveformData);
                 break;
             case LayerType.Text:
                 DrawTextLayer(canvas, (TextLayer)layer, paint);
@@ -172,23 +183,88 @@ public sealed class CompositionRenderer : IDisposable
 
     private void DrawVideoLayer(SKCanvas canvas, VideoLayer layer, Time time, SKPaint paint)
     {
-        // 動画は指定時刻のフレームを画像として取得（ここではメディア画像を代用）。
-        var image = ResolveLayerImage(layer);
+        SKImage? image = null;
+        if (layer.Media is VideoMediaSource videoMedia)
+        {
+            if (_videoFrameCache != null)
+            {
+                image = _videoFrameCache.GetFrame(time);
+            }
+            else if (_videoFrameResolver != null)
+            {
+                image = _videoFrameResolver(videoMedia, time);
+            }
+        }
+
         if (image == null)
         {
             DrawPlaceholder(canvas, layer, "Video", paint);
             return;
         }
 
-        // InPoint/OutPoint/Speed による再生オフセットを簡易的に反映（画像は単一のため描画のみ）。
         var rect = new SKRect(0, 0, image.Width, image.Height);
         canvas.DrawImage(image, rect, paint);
     }
 
-    private void DrawAudioLayer(SKCanvas canvas, AudioLayer layer, SKPaint paint)
+    /// <summary>オーディオレイヤーの波形を描画する。</summary>
+    private void DrawAudioLayer(SKCanvas canvas, AudioLayer layer, SKPaint paint, IDictionary<string, float[]>? waveformData = null)
     {
-        // 音声は可視コンテンツを持たない。波形のプレースホルダーを描画。
-        DrawPlaceholder(canvas, layer, "Audio", paint);
+        if (waveformData != null && waveformData.TryGetValue(layer.Id, out var peaks) && peaks.Length > 0)
+        {
+            DrawWaveform(canvas, peaks, paint);
+        }
+        else
+        {
+            DrawPlaceholder(canvas, layer, "Audio", paint);
+        }
+    }
+
+    /// <summary>音声波形ピークデータをキャンバスに描画する。</summary>
+    private void DrawWaveform(SKCanvas canvas, float[] peaks, SKPaint paint)
+    {
+        var width = canvas.LocalClipBounds.Width;
+        var height = canvas.LocalClipBounds.Height;
+        var centerY = height / 2f;
+        var amplitude = height * 0.4f;
+
+        using var path = new SKPath();
+        var step = width / Math.Max(peaks.Length - 1, 1);
+        var first = true;
+
+        for (var i = 0; i < peaks.Length; i++)
+        {
+            var x = i * step;
+            var p = Math.Clamp(peaks[i], 0f, 1f);
+            var yTop = centerY - p * amplitude;
+            var yBottom = centerY + p * amplitude;
+
+            if (first)
+            {
+                path.MoveTo(x, centerY);
+                path.LineTo(x, yTop);
+                path.MoveTo(x, centerY);
+                path.LineTo(x, yBottom);
+                first = false;
+            }
+            else
+            {
+                // 前のサンプルと接続して連続した波形にする。
+                var prevX = (i - 1) * step;
+                var prevP = Math.Clamp(peaks[i - 1], 0f, 1f);
+                var prevTop = centerY - prevP * amplitude;
+                var prevBottom = centerY + prevP * amplitude;
+                path.MoveTo(prevX, prevTop);
+                path.LineTo(x, yTop);
+                path.MoveTo(prevX, prevBottom);
+                path.LineTo(x, yBottom);
+            }
+        }
+
+        paint.Color = new SKColor(0, 200, 255, (byte)(paint.Color.Alpha * 0.8f));
+        paint.StrokeWidth = 1;
+        paint.Style = SKPaintStyle.Stroke;
+        canvas.DrawPath(path, paint);
+        paint.Style = SKPaintStyle.Fill;
     }
 
     private void DrawTextLayer(SKCanvas canvas, TextLayer layer, SKPaint paint)
@@ -585,6 +661,7 @@ public sealed class CompositionRenderer : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _videoFrameCache?.Dispose();
         GC.SuppressFinalize(this);
     }
 

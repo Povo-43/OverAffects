@@ -13,6 +13,7 @@ using MotionStudio.Media.Abstractions;
 using MotionStudio.Rendering.Rendering;
 using MotionStudio.Rendering.Abstractions;
 using SkiaSharp;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -23,6 +24,10 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly Project _project = new() { Name = "Untitled Project" };
     private TimelineEngine? _timeline;
+    private FFmpegDecoder? _videoDecoder;
+    private string? _videoDecoderFilePath;
+    private VideoFrameCache? _videoFrameCache;
+    private readonly Dictionary<string, float[]> _waveformData = new();
 
     public MainViewModel()
     {
@@ -40,6 +45,7 @@ public partial class MainViewModel : ObservableObject
         Timeline.SetComposition(comp);
         _timeline = new TimelineEngine(comp);
         Timeline.BindEngine(_timeline);
+        InitializeMediaCache(comp);
 
         NewCompositionCommand = new RelayCommand(OnNewComposition);
         AddImageLayerCommand = new RelayCommand(OnAddImageLayer);
@@ -92,6 +98,7 @@ public partial class MainViewModel : ObservableObject
         _timeline = new TimelineEngine(comp);
         Timeline.BindEngine(_timeline);
         Inspector.SelectedLayer = null;
+        InitializeMediaCache(comp);
     }
 
     private void OnAddImageLayer()
@@ -150,24 +157,121 @@ public partial class MainViewModel : ObservableObject
     private void OnStop() => Timeline.Stop();
     private void OnTogglePlay() => Timeline.TogglePlay();
 
+    /// <summary>コンポジションのメディアキャッシュと音声波形を初期化する。</summary>
+    private void InitializeMediaCache(Composition comp)
+    {
+        _videoDecoder?.Dispose();
+        _videoDecoder = null;
+        _videoDecoderFilePath = null;
+        _videoFrameCache?.Dispose();
+        _videoFrameCache = null;
+
+        var videoLayer = comp.Layers.OfType<VideoLayer>().FirstOrDefault(l => l.Media is VideoMediaSource);
+        if (videoLayer?.Media is VideoMediaSource vms)
+        {
+            _videoDecoder = new FFmpegDecoder(vms.FilePath);
+            _videoDecoderFilePath = vms.FilePath;
+            _videoFrameCache = new VideoFrameCache(t => ResolveVideoFrame(t), maxEntries: 120);
+        }
+
+        // 音声波形データを生成しタイムラインに反映。
+        _waveformData.Clear();
+        var audioLayer = comp.Layers.OfType<AudioLayer>().FirstOrDefault(l => l.Media is AudioMediaSource);
+        if (audioLayer?.Media is AudioMediaSource ams)
+        {
+            try
+            {
+                using var audioDecoder = new FFmpegDecoder(ams.FilePath);
+                var info = audioDecoder.GetInfo();
+                var sampleRate = info.SampleRate > 0 ? info.SampleRate : 44100;
+                var durationSec = info.Duration.ToSeconds();
+                var totalSamples = (int)(durationSec * sampleRate * info.Channels);
+                if (totalSamples > 0)
+                {
+                    var buffer = new float[totalSamples];
+                    var read = audioDecoder.DecodeAudio(Time.Zero, buffer);
+                    var generator = new AudioWaveformGenerator(audioDecoder);
+                    var peaks = generator.GeneratePeaks(500, info.Duration);
+                    _waveformData[audioLayer.Id] = peaks;
+                    Timeline.WaveformData = peaks;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"音声波形生成に失敗しました: {ex.Message}");
+            }
+        }
+        else
+        {
+            Timeline.WaveformData = null;
+        }
+    }
+
+    /// <summary>指定時刻の動画フレームを SKImage として解決する。</summary>
+    private SKImage? ResolveVideoFrame(Time time)
+    {
+        if (_videoDecoder == null) return null;
+        dynamic frame = _videoDecoder.DecodeFrame(time);
+        if (frame == null || frame.Data.Length == 0 || frame.Width <= 0 || frame.Height <= 0) return null;
+        return Rgb24ToSkImage(frame.Data, frame.Width, frame.Height);
+    }
+
+    /// <summary>RGB24 バイト配列を SKImage に変換する。</summary>
+    private static SKImage Rgb24ToSkImage(byte[] rgb24, int width, int height)
+    {
+        var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque);
+        using var pixmap = bitmap.PeekPixels();
+        var dst = pixmap.GetPixelSpan<byte>();
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var srcIdx = (y * width + x) * 3;
+                var dstIdx = (y * pixmap.RowBytes) + (x * 4);
+                dst[dstIdx] = rgb24[srcIdx];     // R
+                dst[dstIdx + 1] = rgb24[srcIdx + 1]; // G
+                dst[dstIdx + 2] = rgb24[srcIdx + 2]; // B
+                dst[dstIdx + 3] = 255;           // A
+            }
+        }
+        return SKImage.FromBitmap(bitmap);
+    }
+
     /// <summary>アクティブコンポジションを MP4 として書き出す。</summary>
     private async Task OnExportMp4()
     {
         var comp = Composition.ActiveComposition;
         if (comp == null) return;
 
-        var outputPath = Path.GetTempFileName();
+        var outputPath = Path.ChangeExtension(Path.GetTempFileName(), ".mp4");
         try
         {
-            // 拡張子を .mp4 に変更。
-            outputPath = Path.ChangeExtension(outputPath, ".mp4");
-
             var frameRate = comp.FrameRate.Value;
             var durationSec = comp.Duration.ToSeconds();
             var totalFrames = (int)Math.Ceiling(durationSec * frameRate);
             if (totalFrames <= 0) totalFrames = 1;
 
-            using var renderer = new CompositionRenderer();
+            // 音声レイヤーを検出。
+            var audioLayer = comp.Layers.OfType<AudioLayer>().FirstOrDefault(l => l.Media is AudioMediaSource);
+
+            using var renderer = new CompositionRenderer(
+                videoFrameResolver: (media, t) =>
+                {
+                    if (media is VideoMediaSource vms)
+                    {
+                        if (_videoDecoder == null || _videoDecoderFilePath != vms.FilePath)
+                        {
+                            _videoDecoder?.Dispose();
+                            _videoDecoder = new FFmpegDecoder(vms.FilePath);
+                            _videoDecoderFilePath = vms.FilePath;
+                        }
+                        dynamic frame = _videoDecoder.DecodeFrame(t);
+                        if (frame == null || frame.Data.Length == 0) return null;
+                        return Rgb24ToSkImage(frame.Data, frame.Width, frame.Height);
+                    }
+                    return null;
+                });
+
             using var encoder = new FFmpegEncoder(
                 outputPath,
                 comp.Width,
@@ -179,12 +283,21 @@ public partial class MainViewModel : ObservableObject
             var frameInterval = Time.FromSeconds(1.0 / frameRate);
             var frameTime = Time.Zero;
 
+            // 音声デコーダー（書き出し用）。
+            FFmpegDecoder? audioDecoder = null;
+            if (audioLayer?.Media is AudioMediaSource ams)
+            {
+                audioDecoder = new FFmpegDecoder(ams.FilePath);
+            }
+
+            var audioBuffer = new float[8192];
+            var audioSamplesWritten = 0L;
+
             for (var i = 0; i < totalFrames; i++)
             {
-                using var frameImage = renderer.RenderComposition(comp, frameTime, comp.Width, comp.Height);
+                using var frameImage = renderer.RenderComposition(comp, frameTime, comp.Width, comp.Height, _waveformData);
                 if (frameImage == null) continue;
 
-                // SKImage -> RGB24 バイト配列に変換してエンコード。
                 using var pixmap = frameImage.PeekPixels();
                 if (pixmap == null) continue;
 
@@ -192,7 +305,6 @@ public partial class MainViewModel : ObservableObject
                 var height = pixmap.Height;
                 var data = new byte[width * height * 3];
 
-                // BGRA8888 (Premul) -> RGB24 変換（unsafe を使わずにスパン経由でアクセス）。
                 var srcSpan = pixmap.GetPixelSpan<byte>();
                 for (var y = 0; y < height; y++)
                 {
@@ -200,7 +312,6 @@ public partial class MainViewModel : ObservableObject
                     {
                         var srcIndex = (y * pixmap.RowBytes) + (x * 4);
                         var dstIndex = (y * width + x) * 3;
-                        // BGRA -> RGB (B,G,R をスワップ)。
                         data[dstIndex] = srcSpan[srcIndex + 2]; // R
                         data[dstIndex + 1] = srcSpan[srcIndex + 1]; // G
                         data[dstIndex + 2] = srcSpan[srcIndex];     // B
@@ -215,12 +326,31 @@ public partial class MainViewModel : ObservableObject
                     Time = frameTime,
                 });
 
+                // 音声：このフレーム時間に対応する PCM をデコードしてエンコード。
+                if (audioDecoder != null)
+                {
+                    var targetSeconds = frameTime.ToSeconds();
+                    var samplesPerFrame = 44100.0 / frameRate;
+                    var samplesToRead = (int)(samplesPerFrame * 2); // stereo
+                    if (samplesToRead <= 0) samplesToRead = 1;
+
+                    // オーディオデコーダーを適切な時刻にシークして読む（簡易：連続読み取り）。
+                    var read = audioDecoder.DecodeAudio(Time.FromSeconds(audioSamplesWritten / 44100.0), audioBuffer);
+                    if (read > 0)
+                    {
+                        var toEncode = new float[read];
+                        audioBuffer.AsSpan(0, read).CopyTo(toEncode);
+                        encoder.EncodeAudio(toEncode);
+                        audioSamplesWritten += read;
+                    }
+                }
+
                 frameTime += frameInterval;
             }
 
+            audioDecoder?.Dispose();
             encoder.Flush();
 
-            // 書き出し完了通知（ここではログ出力のみ。実際にはファイル保存ダイアログで指定パスにコピー）。
             System.Diagnostics.Debug.WriteLine($"MP4 書き出し完了: {outputPath} ({totalFrames} フレーム)");
         }
         catch (Exception ex)

@@ -24,7 +24,12 @@ public partial class TimelineViewModel : ObservableObject
     [ObservableProperty]
     private double _playheadX;
 
+    [ObservableProperty]
+    private float[]? _waveformData;
+
     private readonly double _pixelsPerSecond = 100.0;
+
+    public double PixelsPerSecond => _pixelsPerSecond;
 
     public ObservableCollection<TimelineLayerViewModel> TimelineLayers { get; } = new();
     public List<TimeRulerMark> TimeRulerMarks { get; } = new();
