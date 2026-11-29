@@ -26,7 +26,9 @@ public partial class GraphEditorViewModel : ObservableObject
         Curves = new ObservableCollection<CurveViewModel>();
         SelectedCurveCommand = new RelayCommand<CurveViewModel>(OnSelectedCurve);
         AddKeyframeCommand = new RelayCommand<double>(OnAddKeyframe);
+        AddKeyframeAtPlayheadCommand = new RelayCommand(OnAddKeyframeAtPlayhead);
         RemoveKeyframeCommand = new RelayCommand<KeyframeViewModel>(OnRemoveKeyframe);
+        RemoveSelectedKeyframeCommand = new RelayCommand(OnRemoveSelectedKeyframe);
         MoveKeyframeCommand = new RelayCommand<KeyframeMoveArgs>(OnMoveKeyframe);
         SetInterpolationCommand = new RelayCommand<string>(OnSetInterpolation);
 
@@ -43,9 +45,25 @@ public partial class GraphEditorViewModel : ObservableObject
 
     public IRelayCommand<CurveViewModel> SelectedCurveCommand { get; }
     public IRelayCommand<double> AddKeyframeCommand { get; }
+    public IRelayCommand AddKeyframeAtPlayheadCommand { get; }
     public IRelayCommand<KeyframeViewModel> RemoveKeyframeCommand { get; }
+    public IRelayCommand RemoveSelectedKeyframeCommand { get; }
     public IRelayCommand<KeyframeMoveArgs> MoveKeyframeCommand { get; }
     public IRelayCommand<string> SetInterpolationCommand { get; }
+
+    /// <summary>キーフレーム操作を Undo 履歴へ積んでほしい (MainViewModel が処理する)。</summary>
+    public event EventHandler<KeyframeChangeEventArgs>? KeyframeChangeRequested;
+
+    /// <summary>モデル側の変更を表示へ反映し直す。</summary>
+    public void RefreshDisplay()
+    {
+        foreach (var curve in Curves)
+            curve.RefreshKeyframes();
+    }
+
+    /// <summary>ビュー (GraphEditorView) からキーフレーム変更要求を上げる。</summary>
+    public void RequestKeyframeChange(KeyframeChangeEventArgs args)
+        => KeyframeChangeRequested?.Invoke(this, args);
 
     public void BindLayer(LayerViewModel? layerVm)
     {
@@ -91,48 +109,43 @@ public partial class GraphEditorViewModel : ObservableObject
 
         var time = Time.FromSeconds(timeSeconds);
         var currentValue = SelectedCurve.Curve.Evaluate(time);
-
-        var keyframe = new Keyframe(time, currentValue, Interpolation.Linear);
-        SelectedCurve.Curve.Add(keyframe);
-        SelectedCurve.RefreshKeyframes();
+        KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.Add(SelectedCurve.PropertyPath, time, currentValue));
     }
+
+    private void OnAddKeyframeAtPlayhead() => OnAddKeyframe(PlayheadSeconds);
 
     private void OnRemoveKeyframe(KeyframeViewModel? keyframe)
     {
         if (keyframe == null || SelectedCurve == null) return;
-
-        SelectedCurve.Curve.RemoveAt(keyframe.Time);
-        SelectedCurve.RefreshKeyframes();
+        var key = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == keyframe.Time);
+        if (!key.Equals(default(Keyframe)))
+            KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.Remove(SelectedCurve.PropertyPath, key));
     }
+
+    private void OnRemoveSelectedKeyframe()
+        => OnRemoveKeyframe(SelectedCurve?.SelectedKeyframe);
 
     private void OnMoveKeyframe(KeyframeMoveArgs? args)
     {
         if (args == null || SelectedCurve == null) return;
 
-        // 古いキーフレームを削除して新しい位置に追加
-        SelectedCurve.Curve.RemoveAt(args.OldTime);
-        var existing = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == args.NewTime);
-        var keyframe = new Keyframe(args.NewTime, args.Value, existing.Interpolation);
-        SelectedCurve.Curve.Add(keyframe);
-        SelectedCurve.RefreshKeyframes();
+        var oldKey = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == args.OldTime);
+        if (oldKey.Equals(default(Keyframe))) return;
+        KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.Move(
+            SelectedCurve.PropertyPath, oldKey, new Keyframe(args.NewTime, args.Value, oldKey.Interpolation)));
     }
 
     private void OnSetInterpolation(string? interpolationName)
     {
         if (SelectedCurve == null || SelectedCurve.SelectedKeyframe == null) return;
-
         if (!Enum.TryParse<Interpolation>(interpolationName, true, out var interp)) return;
 
-        var keyframe = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == SelectedCurve.SelectedKeyframe.Time);
-        if (keyframe.Time != default(Time) || keyframe.Value != default(float))
-        {
-            // Keyframeはrecord structなので置き換え
-            var updated = keyframe with { Interpolation = interp };
-            // List<Keyframe> に直接置き換えはできないため、削除して再追加
-            SelectedCurve.Curve.RemoveAt(keyframe.Time);
-            SelectedCurve.Curve.Add(updated);
-            SelectedCurve.RefreshKeyframes();
-        }
+        var oldKey = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == SelectedCurve.SelectedKeyframe.Time);
+        if (oldKey.Equals(default(Keyframe))) return;
+        if (oldKey.Interpolation == interp) return;
+
+        KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.ChangeInterpolation(
+            SelectedCurve.PropertyPath, oldKey, oldKey with { Interpolation = interp }));
     }
 }
 
@@ -188,4 +201,45 @@ public sealed class KeyframeMoveArgs
     public Time OldTime { get; init; }
     public Time NewTime { get; init; }
     public float Value { get; init; }
+}
+
+/// <summary>キーフレーム操作の種類。</summary>
+public enum GraphKeyframeChangeKind { Add, Remove, Move, Interpolation }
+
+/// <summary>グラフエディターからのキーフレーム変更要求。</summary>
+public sealed class KeyframeChangeEventArgs : EventArgs
+{
+    private KeyframeChangeEventArgs(GraphKeyframeChangeKind kind, string propertyPath,
+        Keyframe key, Time newTime, Keyframe? oldKey)
+    {
+        Kind = kind;
+        PropertyPath = propertyPath;
+        Key = key;
+        NewTime = newTime;
+        OldKey = oldKey;
+    }
+
+    public static KeyframeChangeEventArgs Add(string propertyPath, Time time, float value)
+        => new(GraphKeyframeChangeKind.Add, propertyPath, new Keyframe(time, value, Interpolation.Linear), default, null);
+
+    public static KeyframeChangeEventArgs Remove(string propertyPath, Keyframe key)
+        => new(GraphKeyframeChangeKind.Remove, propertyPath, key, default, null);
+
+    public static KeyframeChangeEventArgs Move(string propertyPath, Keyframe oldKey, Keyframe newKey)
+        => new(GraphKeyframeChangeKind.Move, propertyPath, newKey, newKey.Time, oldKey);
+
+    public static KeyframeChangeEventArgs ChangeInterpolation(string propertyPath, Keyframe oldKey, Keyframe newKey)
+        => new(GraphKeyframeChangeKind.Interpolation, propertyPath, newKey, newKey.Time, oldKey);
+
+    public GraphKeyframeChangeKind Kind { get; }
+    public string PropertyPath { get; }
+
+    /// <summary>適用するキーフレーム (Add: 新規 / Remove: 削除対象 / Move・補間: 変更後)。</summary>
+    public Keyframe Key { get; }
+
+    /// <summary>Move の移動先時間。</summary>
+    public Time NewTime { get; }
+
+    /// <summary>Move・補間変更前のキーフレーム。</summary>
+    public Keyframe? OldKey { get; }
 }

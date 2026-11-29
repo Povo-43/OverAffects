@@ -2,49 +2,55 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="400"
              x:Class="MotionStudio.App.Views.GraphEditorView"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="400">
+             x:DataType="vm:GraphEditorViewModel">
 
     <UserControl.Styles>
         <Style Selector="TextBlock.graph-label">
             <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
             <Setter Property="FontSize" Value="10" />
         </Style>
-        <Style Selector="Ellipse.keyframe-dot">
-            <Setter Property="Fill" Value="{StaticResource Accent}" />
-            <Setter Property="Width" Value="8" />
-            <Setter Property="Height" Value="8" />
-            <Setter Property="Stroke" Value="White" />
-            <Setter Property="StrokeThickness" Value="1" />
-        </Style>
-        <Style Selector="Line.grid-line">
-            <Setter Property="Stroke" Value="#333333" />
-            <Setter Property="StrokeThickness" Value="1" />
+        <Style Selector="Button.graph-button">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="FontSize" Value="11" />
         </Style>
     </UserControl.Styles>
 
     <DockPanel LastChildFill="True">
         <!-- ツールバー -->
         <Border DockPanel.Dock="Top" Background="{StaticResource HeaderBackground}" Padding="6" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-                <TextBlock Text="グラフエディター" Foreground="{StaticResource TextPrimary}" FontWeight="Bold" />
-                <Separator VerticalAlignment="Stretch" Margin="8,0" />
-                <TextBlock Text="補間:" Foreground="{StaticResource TextSecondary}" FontSize="11" VerticalAlignment="Center" />
-                <Button Content="Hold" />
-                <Button Content="Linear" />
-                <Button Content="Bezier" />
-                <Button Content="Ease In" />
-                <Button Content="Ease Out" />
-                <Button Content="Ease In/Out" />
-                <Separator VerticalAlignment="Stretch" Margin="8,0" />
-                <TextBlock Text="キーフレーム編集（Graph Editor）" Foreground="{StaticResource TextSecondary}" FontSize="11" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="グラフエディター" Foreground="{StaticResource TextPrimary}" FontWeight="Bold" VerticalAlignment="Center" />
+                <Separator VerticalAlignment="Stretch" Margin="6,0" />
+                <ComboBox ItemsSource="{Binding Curves}" SelectedItem="{Binding SelectedCurve}" MinWidth="140" FontSize="11">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:CurveViewModel}">
+                            <TextBlock Text="{Binding DisplayName}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Classes="graph-button" Content="◆ 追加" Command="{Binding AddKeyframeAtPlayheadCommand}" ToolTip.Tip="再生ヘッド位置にキーフレームを追加" />
+                <Button Classes="graph-button" Content="削除" Command="{Binding RemoveSelectedKeyframeCommand}" ToolTip.Tip="選択キーフレームを削除" />
+                <Separator VerticalAlignment="Stretch" Margin="6,0" />
+                <Button Classes="graph-button" Content="Hold" Command="{Binding SetInterpolationCommand}" CommandParameter="Hold" />
+                <Button Classes="graph-button" Content="Linear" Command="{Binding SetInterpolationCommand}" CommandParameter="Linear" />
+                <Button Classes="graph-button" Content="Bezier" Command="{Binding SetInterpolationCommand}" CommandParameter="Bezier" />
+                <Button Classes="graph-button" Content="Ease In" Command="{Binding SetInterpolationCommand}" CommandParameter="EaseIn" />
+                <Button Classes="graph-button" Content="Ease Out" Command="{Binding SetInterpolationCommand}" CommandParameter="EaseOut" />
+                <Button Classes="graph-button" Content="Ease In/Out" Command="{Binding SetInterpolationCommand}" CommandParameter="EaseInOut" />
             </StackPanel>
         </Border>
 
-        <!-- プレースホルダー -->
-        <Border DockPanel.Dock="Bottom" Background="#181818" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1">
-            <TextBlock Text="Graph Editor - アニメーションカーブのビジュアル編集（開発中）"
-                       Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
+        <!-- グラフ本体 -->
+        <Canvas x:Name="GraphCanvas" Background="#181818"
+                PointerPressed="OnCanvasPointerPressed"
+                PointerMoved="OnCanvasPointerMoved"
+                PointerReleased="OnCanvasPointerReleased"
+                PointerCaptureLost="OnCanvasPointerCaptureLost"
+                SizeChanged="OnCanvasSizeChanged" />
     </DockPanel>
 </UserControl>

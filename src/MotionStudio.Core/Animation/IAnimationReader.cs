@@ -20,7 +20,9 @@ public sealed class PropertyAnimation : IAnimationReader
 
     public float GetFloat(string propertyName, Time time, float defaultValue)
     {
-        if (_curves.TryGetValue(propertyName, out var curve)) return curve.Evaluate(time);
+        // 空カーブ (キーを全て削除した状態) は静的な値へフォールバックする。
+        if (_curves.TryGetValue(propertyName, out var curve) && curve.Keys.Count > 0)
+            return curve.Evaluate(time);
         return defaultValue;
     }
 

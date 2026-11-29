@@ -71,7 +71,7 @@ public sealed class CompositionRenderer : IDisposable
         {
             try
             {
-                var combinedTransform = ComputeCombinedTransform(layer);
+                var combinedTransform = ComputeCombinedTransform(layer, time);
                 RenderLayer(canvas, layer, time, combinedTransform, waveformData);
             }
             catch (Exception ex)
@@ -523,8 +523,8 @@ public sealed class CompositionRenderer : IDisposable
         }
     }
 
-    /// <summary>レイヤーおよび親チェーンから合成トランスフォーム行列を計算する。</summary>
-    private SKMatrix ComputeCombinedTransform(Layer layer)
+    /// <summary>レイヤーおよび親チェーンから合成トランスフォーム行列を計算する (アニメーション適用済み)。</summary>
+    private SKMatrix ComputeCombinedTransform(Layer layer, Time time)
     {
         // 親のルートから自分へ向かって行列を乗算する。
         var parents = new List<Layer>();
@@ -539,9 +539,9 @@ public sealed class CompositionRenderer : IDisposable
         var matrix = Matrix3x2.Identity;
         foreach (var parent in parents)
         {
-            matrix = matrix * parent.Transform.GetMatrix();
+            matrix = matrix * parent.Transform.GetMatrixAt(time, parent.Animation);
         }
-        matrix = matrix * layer.Transform.GetMatrix();
+        matrix = matrix * layer.Transform.GetMatrixAt(time, layer.Animation);
 
         return ToSKMatrix(matrix);
     }

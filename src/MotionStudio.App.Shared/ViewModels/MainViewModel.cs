@@ -64,7 +64,10 @@ public partial class MainViewModel : ObservableObject
         Timeline.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(TimelineViewModel.CurrentTimeSeconds))
+            {
+                Inspector.PlayheadSeconds = Timeline.CurrentTimeSeconds;
                 RequestPreview(Timeline.CurrentTimeSeconds);
+            }
         };
 
         // タイムライン <-> 選択状態 / 編集操作の接続
@@ -77,7 +80,10 @@ public partial class MainViewModel : ObservableObject
         Composition.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CompositionViewModel.SelectedLayer))
+            {
                 Timeline.SetSelectedLayer(Composition.SelectedLayer?.Model);
+                GraphEditor.BindLayer(Composition.SelectedLayer);
+            }
         };
         Composition.Layers.CollectionChanged += (_, _) => Timeline.RefreshLayers();
         Timeline.LayerTimeCommitted += (_, e) =>
@@ -85,6 +91,10 @@ public partial class MainViewModel : ObservableObject
         Timeline.SplitRequested += (_, _) => OnSplitSelectedLayer();
         Timeline.DuplicateRequested += (_, _) => OnDuplicateSelectedLayer();
         Timeline.DeleteRequested += (_, _) => OnRemoveSelectedLayer();
+
+        // キーフレーム操作 (インスペクターのトグル / グラフエディター)
+        Inspector.ToggleKeyframeRequested += (_, propertyPath) => OnToggleKeyframe(propertyPath);
+        GraphEditor.KeyframeChangeRequested += (_, e) => ApplyKeyframeChange(e);
         RequestPreview(0);
 
         NewCompositionCommand = new RelayCommand(OnNewComposition);
@@ -331,6 +341,92 @@ public partial class MainViewModel : ObservableObject
         comp.RemoveLayer(selected.Model.Id);
         Composition.RefreshLayers();
         if (Composition.SelectedLayer?.Model.Id == selected.Model.Id) Inspector.SelectedLayer = null;
+    }
+
+    // ---- キーフレーム操作 ----
+
+    private void OnToggleKeyframe(string propertyPath)
+    {
+        var layerVm = Composition.SelectedLayer;
+        if (layerVm == null) return;
+
+        var layer = layerVm.Model;
+        var time = Time.FromSeconds(Timeline.CurrentTimeSeconds);
+        var animation = layer.Animation;
+        animation.Curves.TryGetValue(propertyPath, out var curve);
+
+        var existingKey = curve?.Keys.FirstOrDefault(k => k.Time == time) ?? default;
+        var hasKeyAtTime = curve != null && curve.Keys.Any(k => k.Time == time);
+
+        if (hasKeyAtTime)
+        {
+            _commandHistory.Execute(KeyframeCommand.Remove(curve!, existingKey));
+        }
+        else
+        {
+            curve ??= CreateCurve(animation, propertyPath);
+            // 既にカーブがある場合は現在のアニメーション値、無い場合は静的な値をキーにする。
+            var value = curve.Keys.Count > 0
+                ? curve.Evaluate(time)
+                : GetAnimatedPropertyValue(layer, propertyPath);
+            _commandHistory.Execute(KeyframeCommand.Add(curve, new Keyframe(time, value, Interpolation.Linear)));
+        }
+
+        GraphEditor.BindLayer(layerVm);
+        GraphEditor.RefreshDisplay();
+        RequestPreview(Timeline.CurrentTimeSeconds);
+        Timeline.RefreshLayers();
+        Inspector.RefreshKeyStates();
+    }
+
+    private static AnimationCurve CreateCurve(PropertyAnimation animation, string propertyPath)
+    {
+        var curve = new AnimationCurve();
+        animation.SetCurve(propertyPath, curve);
+        return curve;
+    }
+
+    private static float GetAnimatedPropertyValue(Layer layer, string propertyPath) => propertyPath switch
+    {
+        "Transform.Position.X" => layer.Transform.Position.X,
+        "Transform.Position.Y" => layer.Transform.Position.Y,
+        "Transform.Scale.X" => layer.Transform.Scale.X,
+        "Transform.Scale.Y" => layer.Transform.Scale.Y,
+        "Transform.RotationDegrees" => layer.Transform.RotationDegrees,
+        "Transform.AnchorPoint.X" => layer.Transform.AnchorPoint.X,
+        "Transform.AnchorPoint.Y" => layer.Transform.AnchorPoint.Y,
+        "Transform.Opacity" => layer.Transform.Opacity,
+        _ => 0f,
+    };
+
+    private void ApplyKeyframeChange(KeyframeChangeEventArgs e)
+    {
+        var layer = Composition.SelectedLayer?.Model;
+        if (layer == null) return;
+        if (!layer.Animation.Curves.TryGetValue(e.PropertyPath, out var curve) || curve == null) return;
+
+        switch (e.Kind)
+        {
+            case GraphKeyframeChangeKind.Add:
+                _commandHistory.Execute(KeyframeCommand.Add(curve, e.Key));
+                break;
+            case GraphKeyframeChangeKind.Remove:
+                _commandHistory.Execute(KeyframeCommand.Remove(curve, e.Key));
+                break;
+            case GraphKeyframeChangeKind.Move:
+                if (e.OldKey is { } oldKey)
+                    _commandHistory.Execute(KeyframeCommand.Move(curve, oldKey, e.Key));
+                break;
+            case GraphKeyframeChangeKind.Interpolation:
+                if (e.OldKey is { } oldKeyForInterpolation)
+                    _commandHistory.Execute(KeyframeCommand.ChangeInterpolation(curve, oldKeyForInterpolation, e.Key));
+                break;
+        }
+
+        GraphEditor.RefreshDisplay();
+        RequestPreview(Timeline.CurrentTimeSeconds);
+        Timeline.RefreshLayers();
+        Inspector.RefreshKeyStates();
     }
 
     private void OnSplitSelectedLayer()

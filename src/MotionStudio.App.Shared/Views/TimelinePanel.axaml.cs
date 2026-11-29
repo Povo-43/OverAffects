@@ -7,6 +7,7 @@ using Avalonia.Media;
 using MotionStudio.App.ViewModels;
 using MotionStudio.Core;
 using MotionStudio.Core.Layers;
+using Color = Avalonia.Media.Color;
 using System;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -30,8 +31,8 @@ public partial class TimelinePanel : UserControl
     private DragMode _dragMode = DragMode.None;
     private TimelineLayerViewModel? _dragItem;
     private Point _dragStartPoint;
-    private Time _dragOriginalStart;
-    private Time _dragOriginalEnd;
+    private MotionStudio.Core.Time _dragOriginalStart;
+    private MotionStudio.Core.Time _dragOriginalEnd;
 
     public TimelinePanel()
     {
@@ -197,6 +198,37 @@ public partial class TimelinePanel : UserControl
             Canvas.SetLeft(bar, item.LeftPx);
             Canvas.SetTop(bar, rulerHeight + item.TopPx + 3);
             children.Add(bar);
+        }
+
+        // キーフレーム (レイヤー行の中央にダイヤで表示)
+        foreach (var item in _vm.TimelineLayers)
+        {
+            foreach (var curve in item.Layer.Animation.Curves.Values)
+            {
+                foreach (var key in curve.Keys)
+                {
+                    if (key.Time < item.Layer.StartTime || key.Time > item.Layer.EndTime) continue;
+
+                    var x = key.Time.ToSeconds() * _vm.PixelsPerSecond;
+                    var y = rulerHeight + item.TopPx + TimelineViewModel.RowHeight / 2;
+                    var size = 4.0;
+                    var diamond = new Polygon
+                    {
+                        Points = new Points
+                        {
+                            new Point(x, y - size),
+                            new Point(x + size, y),
+                            new Point(x, y + size),
+                            new Point(x - size, y),
+                        },
+                        Fill = new SolidColorBrush(Colors.White),
+                        Stroke = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)),
+                        StrokeThickness = 1,
+                        IsHitTestVisible = false,
+                    };
+                    children.Add(diamond);
+                }
+            }
         }
 
         // 音声波形 (音声レイヤー行の中央に描画)

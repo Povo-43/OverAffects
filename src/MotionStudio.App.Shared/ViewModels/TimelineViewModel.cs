@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using MotionStudio.Core.Animation;
 
 /// <summary>タイムライン・再生ヘッドのViewModel。</summary>
 public partial class TimelineViewModel : ObservableObject
@@ -370,13 +371,73 @@ public partial class InspectorViewModel : ObservableObject
 {
     private LayerViewModel? _selectedLayer;
 
+    public InspectorViewModel()
+    {
+        ToggleKeyframeCommand = new RelayCommand<string>(OnToggleKeyframe);
+    }
+
     public LayerViewModel? SelectedLayer
     {
         get => _selectedLayer;
-        set { SetProperty(ref _selectedLayer, value); OnPropertyChanged(nameof(HasSelection)); }
+        set
+        {
+            SetProperty(ref _selectedLayer, value);
+            OnPropertyChanged(nameof(HasSelection));
+            OnPropertyChanged(nameof(SelectedLayerName));
+            NotifyKeyStates();
+        }
     }
+
+    /// <summary>再生ヘッドの現在時刻 (キーフレーム追加/表示状態の判定に使う)。</summary>
+    [ObservableProperty]
+    private double _playheadSeconds;
 
     public bool HasSelection => SelectedLayer != null;
 
     public string? SelectedLayerName => SelectedLayer?.Name;
+
+    public IRelayCommand<string> ToggleKeyframeCommand { get; }
+
+    /// <summary>トグル操作を MainViewModel へ依頼する (Undo 履歴はそちらで管理)。</summary>
+    public event EventHandler<string>? ToggleKeyframeRequested;
+
+    public bool PositionXHasKey => HasKey("Transform.Position.X");
+    public bool PositionYHasKey => HasKey("Transform.Position.Y");
+    public bool ScaleXHasKey => HasKey("Transform.Scale.X");
+    public bool ScaleYHasKey => HasKey("Transform.Scale.Y");
+    public bool RotationHasKey => HasKey("Transform.RotationDegrees");
+    public bool AnchorXHasKey => HasKey("Transform.AnchorPoint.X");
+    public bool AnchorYHasKey => HasKey("Transform.AnchorPoint.Y");
+    public bool OpacityHasKey => HasKey("Transform.Opacity");
+
+    partial void OnPlayheadSecondsChanged(double value) => NotifyKeyStates();
+
+    /// <summary>モデル側でキーフレームが変更された後に呼び出し、キー状態表示を更新する。</summary>
+    public void RefreshKeyStates() => NotifyKeyStates();
+
+    private void OnToggleKeyframe(string? propertyPath)
+    {
+        if (string.IsNullOrEmpty(propertyPath)) return;
+        ToggleKeyframeRequested?.Invoke(this, propertyPath);
+    }
+
+    private bool HasKey(string propertyPath)
+    {
+        if (SelectedLayer == null) return false;
+        if (!SelectedLayer.Model.Animation.Curves.TryGetValue(propertyPath, out var curve)) return false;
+        var time = Time.FromSeconds(PlayheadSeconds);
+        return curve.Keys.Any(k => k.Time == time);
+    }
+
+    private void NotifyKeyStates()
+    {
+        OnPropertyChanged(nameof(PositionXHasKey));
+        OnPropertyChanged(nameof(PositionYHasKey));
+        OnPropertyChanged(nameof(ScaleXHasKey));
+        OnPropertyChanged(nameof(ScaleYHasKey));
+        OnPropertyChanged(nameof(RotationHasKey));
+        OnPropertyChanged(nameof(AnchorXHasKey));
+        OnPropertyChanged(nameof(AnchorYHasKey));
+        OnPropertyChanged(nameof(OpacityHasKey));
+    }
 }

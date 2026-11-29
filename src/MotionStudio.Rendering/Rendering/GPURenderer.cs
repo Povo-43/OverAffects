@@ -70,7 +70,7 @@ public sealed class GpuRenderer : IGPURenderer
             {
                 try
                 {
-                    var combinedTransform = ComputeCombinedTransform(layer);
+                    var combinedTransform = ComputeCombinedTransform(layer, time);
                     var skMatrix = ToSKMatrix(combinedTransform);
                     canvas.Save();
                     canvas.SetMatrix(skMatrix);
@@ -121,8 +121,8 @@ public sealed class GpuRenderer : IGPURenderer
         return null;
     }
 
-    /// <summary>レイヤーおよび親チェーンから合成トランスフォーム行列を計算する。</summary>
-    private static Matrix3x2 ComputeCombinedTransform(Layer layer)
+    /// <summary>レイヤーおよび親チェーンから合成トランスフォーム行列を計算する (アニメーション適用済み)。</summary>
+    private static Matrix3x2 ComputeCombinedTransform(Layer layer, Time time)
     {
         var parents = new List<Layer>();
         var current = layer.Parent;
@@ -135,9 +135,9 @@ public sealed class GpuRenderer : IGPURenderer
 
         var matrix = Matrix3x2.Identity;
         foreach (var parent in parents)
-            matrix = matrix * parent.Transform.GetMatrix();
+            matrix = matrix * parent.Transform.GetMatrixAt(time, parent.Animation);
 
-        matrix = matrix * layer.Transform.GetMatrix();
+        matrix = matrix * layer.Transform.GetMatrixAt(time, layer.Animation);
         return matrix;
     }
 
