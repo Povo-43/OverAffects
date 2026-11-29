@@ -117,7 +117,7 @@ jobs:
       - name: Build AppImage
         continue-on-error: true
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2 >/dev/null 2>&1 || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq libfuse3 >/dev/null 2>&1 || true
           mkdir -p AppDir/usr/bin AppDir/meta
           cp publish/linux-x64/MotionStudio.App AppDir/usr/bin/OverAffects
           chmod +x AppDir/usr/bin/OverAffects
