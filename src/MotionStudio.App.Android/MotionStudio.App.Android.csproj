@@ -12,6 +12,7 @@
     <AndroidUseLatestPlatformSdk>true</AndroidUseLatestPlatformSdk>
     <AndroidEnableSplashScreen>true</AndroidEnableSplashScreen>
     <AndroidEnableSvgAnimations>true</AndroidEnableSvgAnimations>
+    <AndroidLinkMode>None</AndroidLinkMode>
   </PropertyGroup>
 
   <ItemGroup>
@@ -37,6 +38,7 @@
     <AndroidResource Include="Resources/values/styles.xml" />
     <AndroidResource Include="Resources/values/strings.xml" />
     <AndroidResource Include="Resources/layout/activity_main.xml" />
+    <AndroidManifest Include="Properties/AndroidManifest.xml" />
   </ItemGroup>
 
 </Project>
