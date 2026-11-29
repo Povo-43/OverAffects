@@ -17,6 +17,11 @@ public partial class MainWindow : Window
                 if (DataContext is MainViewModel vm)
                     vm.NewCompositionCommand.Execute(null);
             };
+            projectPanel.ImageImported += (path) =>
+            {
+                if (DataContext is MainViewModel vm)
+                    vm.ImportImage(path);
+            };
         }
     }
 }

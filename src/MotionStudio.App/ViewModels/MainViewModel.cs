@@ -402,6 +402,49 @@ public partial class MainViewModel : ObservableObject
             throw;
         }
     }
+
+    /// <summary>画像ファイルをインポートして新しいImageLayerを作成する。</summary>
+    public void ImportImage(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return;
+
+        var comp = Composition.ActiveComposition;
+        if (comp == null) return;
+
+        try
+        {
+            // 画像サイズを取得。
+            using var bitmap = SkiaSharp.SKBitmap.Decode(filePath);
+            if (bitmap == null) return;
+
+            var media = new MotionStudio.Core.Media.ImageMediaSource(
+                id: System.Guid.NewGuid().ToString("N"),
+                name: System.IO.Path.GetFileName(filePath),
+                filePath: filePath,
+                pixelWidth: bitmap.Width,
+                pixelHeight: bitmap.Height,
+                duration: Time.FromSeconds(5));
+
+            _project.AddMedia(media);
+
+            var layer = new ImageLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), System.IO.Path.GetFileNameWithoutExtension(filePath))
+            {
+                MediaId = media.Id,
+                Media = media,
+                EndTime = Time.FromSeconds(5)
+            };
+
+            _commandHistory.Execute(new AddLayerCommand(comp, layer));
+            comp.AddLayer(layer);
+            Composition.RefreshLayers();
+
+            System.Diagnostics.Debug.WriteLine($"画像インポート: {filePath} ({bitmap.Width}x{bitmap.Height})");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"画像インポートに失敗しました: {ex.Message}");
+        }
+    }
 }
 
 public partial class ProjectViewModel : ObservableObject
