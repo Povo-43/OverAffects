@@ -24,7 +24,7 @@ using System.Threading.Tasks;
 /// <summary>アプリケーションのシェルViewModel。</summary>
 public partial class MainViewModel : ObservableObject
 {
-    private readonly Project _project = new() { Name = "Untitled Project" };
+    private Project _project = new() { Name = "Untitled Project" };
     private TimelineEngine? _timeline;
     private FFmpegDecoder? _videoDecoder;
     private string? _videoDecoderFilePath;
@@ -83,6 +83,10 @@ public partial class MainViewModel : ObservableObject
         ExportMp4Command = new AsyncRelayCommand(OnExportMp4);
         UndoCommand = new RelayCommand(OnUndo, () => _commandHistory.CanUndo);
         RedoCommand = new RelayCommand(OnRedo, () => _commandHistory.CanRedo);
+        NewProjectCommand = new RelayCommand(OnNewProject);
+        OpenProjectCommand = new RelayCommand(OnOpenProject);
+        SaveProjectCommand = new RelayCommand(OnSaveProject);
+        SaveProjectAsCommand = new RelayCommand(OnSaveProjectAs);
 
         // 自動保存サービスを初期化。
         _autoSaveService = new AutoSaveService();
@@ -114,8 +118,27 @@ public partial class MainViewModel : ObservableObject
     public IAsyncRelayCommand ExportMp4Command { get; }
     public IRelayCommand UndoCommand { get; }
     public IRelayCommand RedoCommand { get; }
+    public IRelayCommand NewProjectCommand { get; }
+    public IRelayCommand OpenProjectCommand { get; }
+    public IRelayCommand SaveProjectCommand { get; }
+    public IRelayCommand SaveProjectAsCommand { get; }
+
+    /// <summary>名前を付けて保存のダイアログ表示をビューへ依頼する。</summary>
+    public event EventHandler? SaveProjectRequested;
+
+    /// <summary>プロジェクトを開くダイアログ表示をビューへ依頼する。</summary>
+    public event EventHandler? OpenProjectRequested;
+
+    /// <summary>現在開いているプロジェクトファイルのパス。未保存なら null。</summary>
+    public string? ProjectFilePath => _projectFilePath;
+
+    /// <summary>ウィンドウタイトルなどに表示するプロジェクト名。</summary>
+    public string ProjectDisplayName => _projectFilePath is null
+        ? _project.Name
+        : System.IO.Path.GetFileNameWithoutExtension(_projectFilePath);
 
     private readonly CommandHistory _commandHistory = new();
+    private string? _projectFilePath;
 
     private Composition CreateDefaultComposition()
     {
@@ -123,6 +146,92 @@ public partial class MainViewModel : ObservableObject
         _project.AddComposition(comp);
         return comp;
     }
+
+    // ---- プロジェクト入出力 (.oaffects パッケージ) ----
+
+    private void OnNewProject()
+    {
+        ApplyProject(new Project { Name = "Untitled Project" });
+        _projectFilePath = null;
+        OnPropertyChanged(nameof(ProjectFilePath));
+        OnPropertyChanged(nameof(ProjectDisplayName));
+    }
+
+    private void OnOpenProject()
+        => OpenProjectRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnSaveProject()
+    {
+        if (_projectFilePath is null)
+        {
+            SaveProjectRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        SaveProjectTo(_projectFilePath);
+    }
+
+    private void OnSaveProjectAs()
+        => SaveProjectRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>プロジェクトを .oaffects パッケージとして保存する。</summary>
+    public void SaveProjectTo(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentException("保存先パスが空です。", nameof(filePath));
+
+        using var archive = new ProjectArchive();
+        archive.SavePackage(_project, filePath);
+
+        _project.FilePath = filePath;
+        _project.Name = System.IO.Path.GetFileNameWithoutExtension(filePath);
+        Project.Name = _project.Name;
+        _projectFilePath = filePath;
+        OnPropertyChanged(nameof(ProjectFilePath));
+        OnPropertyChanged(nameof(ProjectDisplayName));
+    }
+
+    /// <summary>.oaffects パッケージからプロジェクトを読み込み、編集状態を作り直す。</summary>
+    public void OpenProjectFrom(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentException("読み込みパスが空です。", nameof(filePath));
+        if (!File.Exists(filePath)) throw new FileNotFoundException("プロジェクトファイルが見つかりません。", filePath);
+
+        using var archive = new ProjectArchive();
+        var project = archive.LoadPackage(filePath);
+
+        ApplyProject(project);
+        _project.FilePath = filePath;
+        _projectFilePath = filePath;
+        OnPropertyChanged(nameof(ProjectFilePath));
+        OnPropertyChanged(nameof(ProjectDisplayName));
+    }
+
+    /// <summary>読み込んだ/新規のプロジェクトへビューモデル一式を付け替える。</summary>
+    private void ApplyProject(Project project)
+    {
+        _project = project;
+
+        var comp = project.ActiveComposition ?? project.Compositions.FirstOrDefault();
+        if (comp is null)
+        {
+            comp = new Composition("comp_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Composition 1");
+            project.AddComposition(comp);
+        }
+        project.ActiveComposition = comp;
+
+        Composition.SetComposition(comp);
+        Timeline.SetComposition(comp);
+        _timeline?.Dispose();
+        _timeline = new TimelineEngine(comp);
+        Timeline.BindEngine(_timeline);
+        GraphEditor.BindEngine(_timeline);
+        GraphEditor.BindLayer(Composition.SelectedLayer);
+        Inspector.SelectedLayer = null;
+        Project.ReplaceProject(project);
+        _autoSaveService!.Project = project;
+        InitializeMediaCache(comp);
+        RequestPreview(Timeline.CurrentTimeSeconds);
+    }
+
 
     private void OnNewComposition()
     {
@@ -506,7 +615,7 @@ public partial class MainViewModel : ObservableObject
 
 public partial class ProjectViewModel : ObservableObject
 {
-    private readonly Project _project;
+    private Project _project;
 
     public ProjectViewModel(Project project)
     {
@@ -514,6 +623,18 @@ public partial class ProjectViewModel : ObservableObject
         Name = project.Name;
         Compositions = new ObservableCollection<CompositionViewModelWrapper>();
         foreach (var c in _project.Compositions) Compositions.Add(new CompositionViewModelWrapper(c));
+    }
+
+    public Project Model => _project;
+
+    /// <summary>開いたプロジェクトへ差し替えて一覧を作り直す。</summary>
+    public void ReplaceProject(Project project)
+    {
+        _project = project;
+        Name = project.Name;
+        Compositions.Clear();
+        foreach (var c in _project.Compositions) Compositions.Add(new CompositionViewModelWrapper(c));
+        OnPropertyChanged(nameof(MediaSources));
     }
 
     [ObservableProperty] private string _name = string.Empty;

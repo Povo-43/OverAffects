@@ -6,5 +6,5 @@
         Icon="/Assets/overaffects.png"
         Width="1400" Height="900"
         MinWidth="900" MinHeight="600">
-    <local:MainView />
+    <local:MainView x:Name="Editor" />
 </Window>

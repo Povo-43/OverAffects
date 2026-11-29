@@ -31,16 +31,14 @@
         <!-- トップメニューバー -->
         <Menu DockPanel.Dock="Top" Background="{StaticResource HeaderBackground}" Foreground="{StaticResource TextPrimary}">
             <MenuItem Header="_ファイル">
-                <MenuItem Header="_新規プロジェクト" />
-                <MenuItem Header="_開く" />
-                <MenuItem Header="_保存" />
-                <MenuItem Header="名前を付けて_保存" />
-                <Separator />
-                <MenuItem Header="_終了" />
+                <MenuItem Header="_新規プロジェクト" Command="{Binding NewProjectCommand}" />
+                <MenuItem Header="_開く" Command="{Binding OpenProjectCommand}" HotKey="Ctrl+O" />
+                <MenuItem Header="_保存" Command="{Binding SaveProjectCommand}" HotKey="Ctrl+S" />
+                <MenuItem Header="名前を付けて_保存" Command="{Binding SaveProjectAsCommand}" HotKey="Ctrl+Shift+S" />
             </MenuItem>
             <MenuItem Header="_編集">
-                <MenuItem Header="_元に戻す" InputGesture="Ctrl+Z" />
-                <MenuItem Header="_やり直し" InputGesture="Ctrl+Y" />
+                <MenuItem Header="_元に戻す" Command="{Binding UndoCommand}" HotKey="Ctrl+Z" />
+                <MenuItem Header="_やり直し" Command="{Binding RedoCommand}" HotKey="Ctrl+Y" />
             </MenuItem>
             <MenuItem Header="_レイヤー">
                 <MenuItem Command="{Binding AddImageLayerCommand}" Header="画像レイヤーを追加" />
@@ -51,8 +49,7 @@
                 <MenuItem Command="{Binding AddAdjustmentLayerCommand}" Header="調整レイヤーを追加" />
             </MenuItem>
             <MenuItem Header="_再生">
-                <MenuItem Command="{Binding PlayCommand}" Header="_再生" InputGesture="Space" />
-                <MenuItem Command="{Binding PauseCommand}" Header="_一時停止" />
+                <MenuItem Command="{Binding TogglePlayCommand}" Header="_再生/一時停止" HotKey="Space" />
                 <MenuItem Command="{Binding StopCommand}" Header="_停止" />
             </MenuItem>
             <MenuItem Header="_書き出し">
