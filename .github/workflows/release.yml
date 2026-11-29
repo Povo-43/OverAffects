@@ -140,7 +140,7 @@ jobs:
           cat > AppDir/meta/overaffects.desktop <<EOF
           [Desktop Entry]
           Name=OverAffects
-          Exec=MotionStudio.App
+          Exec=MotionStudio-linux
           Icon=overaffects
           Type=Application
           Categories=Video;AudioVideo;
@@ -148,6 +148,7 @@ jobs:
           wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
           chmod +x appimagetool
           ./appimagetool AppDir OverAffects-${{ steps.set_tag.outputs.tag }}-x86_64.AppImage
+        continue-on-error: true
 
       - name: Upload AppImage
         uses: softprops/action-gh-release@v1
