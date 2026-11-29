@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:views="clr-namespace:MotionStudio.App.Views"
              xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             xmlns:controls="using:Dock.Avalonia.Controls"
              x:Class="MotionStudio.App.MainView"
              mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
              x:DataType="vm:MainViewModel">
@@ -62,55 +63,16 @@
             <MenuItem Header="_書き出し">
                 <MenuItem Command="{Binding ExportMp4Command}" Header="MP4 として書き出し..." />
             </MenuItem>
+            <MenuItem Header="_ワークスペース">
+                <MenuItem Command="{Binding ResetWorkspaceCommand}" Header="_既定のレイアウトに戻す" />
+                <Separator />
+                <MenuItem Command="{Binding SaveWorkspaceCommand}" Header="ワークスペースを保存(_S)..." />
+                <MenuItem Command="{Binding OpenWorkspaceCommand}" Header="ワークスペースを読み込む(_O)..." />
+            </MenuItem>
             <MenuItem Header="_ヘルプ">
                 <MenuItem Header="バージョン情報" />
             </MenuItem>
         </Menu>
-
-        <!-- メインコンテンツ: 3 分割 -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="260" />   <!-- Project -->
-                <ColumnDefinition Width="*" />     <!-- Center -->
-                <ColumnDefinition Width="300" />   <!-- Right -->
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />       <!-- Viewer -->
-                <RowDefinition Height="220" />     <!-- Timeline -->
-            </Grid.RowDefinitions>
-
-            <!-- プロジェクトパネル -->
-            <Border Grid.Column="0" Grid.Row="0" Grid.RowSpan="2"
-                    Background="{StaticResource PanelBackground}"
-                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,0">
-                <views:ProjectPanel x:Name="ProjectPanel" DataContext="{Binding Project}" />
-            </Border>
-
-            <!-- 中央: コンポジションビューア + タイムライン -->
-            <Border Grid.Column="1" Grid.Row="0"
-                    Background="{StaticResource PanelBackground}"
-                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,1">
-                <views:CompositionViewer DataContext="{Binding Composition}" />
-            </Border>
-
-            <!-- 右: インスペクター + エフェクト -->
-            <Border Grid.Column="2" Grid.Row="0"
-                    Background="{StaticResource PanelBackground}"
-                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,0">
-                <DockPanel LastChildFill="True">
-                    <views:InspectorPanel DockPanel.Dock="Top" DataContext="{Binding Inspector}" MinHeight="150" />
-                    <views:EffectsPanel DockPanel.Dock="Top" DataContext="{Binding Composition}" MinHeight="150" />
-                    <views:GraphEditorView DockPanel.Dock="Bottom" DataContext="{Binding GraphEditor}" MinHeight="200" />
-                </DockPanel>
-            </Border>
-
-            <!-- タイムラインパネル -->
-            <Border Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2"
-                    Background="{StaticResource TimelineBackground}"
-                    BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0">
-                <views:TimelinePanel DataContext="{Binding Timeline}" />
-            </Border>
-        </Grid>
 
         <!-- ステータスバー -->
         <Border DockPanel.Dock="Bottom" Background="{StaticResource HeaderBackground}" Padding="6,4" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0">
@@ -119,6 +81,9 @@
                 <TextBlock Grid.Column="1" Text="{Binding Composition.Name}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0" />
             </Grid>
         </Border>
+
+        <!-- メインコンテンツ: ドッキングレイアウト (DockPanel の LastChildFill) -->
+        <controls:DockControl Layout="{Binding Layout}" Background="{StaticResource PanelBackground}" />
 
     </DockPanel>
 </UserControl>

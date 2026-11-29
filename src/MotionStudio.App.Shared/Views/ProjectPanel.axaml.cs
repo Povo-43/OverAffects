@@ -18,7 +18,10 @@ public partial class ProjectPanel : UserControl
     }
 
     private void OnNewComposition(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        => NewCompositionRequested?.Invoke();
+    {
+        NewCompositionRequested?.Invoke();
+        (DataContext as ViewModels.ProjectViewModel)?.RaiseNewCompositionRequested();
+    }
 
     private async void OnImportImage(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
@@ -41,6 +44,7 @@ public partial class ProjectPanel : UserControl
         if (files.Count >= 1)
         {
             ImageImported?.Invoke(files[0].Path.LocalPath);
+            (DataContext as ViewModels.ProjectViewModel)?.RaiseImageImported(files[0].Path.LocalPath);
         }
     }
 }

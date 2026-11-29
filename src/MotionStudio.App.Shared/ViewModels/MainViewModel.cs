@@ -15,6 +15,9 @@ using MotionStudio.Media.Abstractions;
 using MotionStudio.Rendering.Rendering;
 using MotionStudio.Rendering.Abstractions;
 using MotionStudio.Storage;
+using MotionStudio.App.Docking;
+using Dock.Model.Controls;
+using Dock.Model.Core;
 using SkiaSharp;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -105,6 +108,19 @@ public partial class MainViewModel : ObservableObject
         Inspector.ImageMediaReplaceRequested += OnImageMediaReplaceRequested;
         Composition.LayerVisualCommitted += OnLayerVisualCommitted;
         Composition.EffectChangeRequested += OnEffectChangeRequested;
+
+        // ドッキングレイアウト (ワークスペース)
+        DockPanelRegistry.Register(DockPanelIds.Project, () => Project);
+        DockPanelRegistry.Register(DockPanelIds.Viewer, () => Composition);
+        DockPanelRegistry.Register(DockPanelIds.Timeline, () => Timeline);
+        DockPanelRegistry.Register(DockPanelIds.Inspector, () => Inspector);
+        DockPanelRegistry.Register(DockPanelIds.Effects, () => Composition);
+        DockPanelRegistry.Register(DockPanelIds.GraphEditor, () => GraphEditor);
+        _workspaceStore = new WorkspaceStore(DockPanelRegistry.Resolve);
+        _dockFactory = new EditorDockFactory();
+        Layout = _dockFactory.CreateLayout();
+        _dockFactory.InitLayout(Layout);
+        RestoreLastWorkspace();
         RequestPreview(0);
 
         NewCompositionCommand = new RelayCommand(OnNewComposition);
@@ -124,6 +140,9 @@ public partial class MainViewModel : ObservableObject
         ExportMp4Command = new AsyncRelayCommand(OnExportMp4);
         UndoCommand = new RelayCommand(OnUndo, () => _commandHistory.CanUndo);
         RedoCommand = new RelayCommand(OnRedo, () => _commandHistory.CanRedo);
+        ResetWorkspaceCommand = new RelayCommand(OnResetWorkspace);
+        SaveWorkspaceCommand = new RelayCommand(() => SaveWorkspaceRequested?.Invoke(this, EventArgs.Empty));
+        OpenWorkspaceCommand = new RelayCommand(() => OpenWorkspaceRequested?.Invoke(this, EventArgs.Empty));
         NewProjectCommand = new RelayCommand(OnNewProject);
         OpenProjectCommand = new RelayCommand(OnOpenProject);
         SaveProjectCommand = new RelayCommand(OnSaveProject);
@@ -136,6 +155,10 @@ public partial class MainViewModel : ObservableObject
         _autoSaveService.Saved += (s, e) => System.Diagnostics.Debug.WriteLine($"自動保存完了: {e.FilePath}");
         _autoSaveService.Failed += (s, e) => System.Diagnostics.Debug.WriteLine($"自動保存失敗: {e.Exception.Message}");
         _autoSaveService.Start();
+
+        // プロジェクトパネルからの要求 (パネルはドッキングレイアウト内に生成される)
+        Project.NewCompositionRequested += () => NewCompositionCommand.Execute(null);
+        Project.ImageImportRequested += ImportImage;
     }
 
     public ProjectViewModel Project { get; }
@@ -161,6 +184,26 @@ public partial class MainViewModel : ObservableObject
     public IAsyncRelayCommand ExportMp4Command { get; }
     public IRelayCommand UndoCommand { get; }
     public IRelayCommand RedoCommand { get; }
+    public IRelayCommand ResetWorkspaceCommand { get; }
+    public IRelayCommand SaveWorkspaceCommand { get; }
+    public IRelayCommand OpenWorkspaceCommand { get; }
+
+    /// <summary>ワークスペース保存のダイアログ表示をビューへ依頼する。</summary>
+    public event EventHandler? SaveWorkspaceRequested;
+
+    /// <summary>ワークスペース読み込みのダイアログ表示をビューへ依頼する。</summary>
+    public event EventHandler? OpenWorkspaceRequested;
+
+    /// <summary>ドッキングレイアウト (DockControl へバインドする)。</summary>
+    public IRootDock? Layout
+    {
+        get => _layout;
+        private set => SetProperty(ref _layout, value);
+    }
+
+    private IRootDock? _layout;
+    private EditorDockFactory? _dockFactory;
+    private WorkspaceStore? _workspaceStore;
     public IRelayCommand NewProjectCommand { get; }
     public IRelayCommand OpenProjectCommand { get; }
     public IRelayCommand SaveProjectCommand { get; }
@@ -372,6 +415,89 @@ public partial class MainViewModel : ObservableObject
         var index = comp.Layers.IndexOf(selected.Model);
         _commandHistory.Execute(new RemoveLayerCommand(comp, selected.Model, index));
         RefreshAfterModelChange();
+    }
+
+    // ---- ワークスペース (ドッキングレイアウト) ----
+
+    /// <summary>レイアウトを既定の状態へ戻す。</summary>
+    private void OnResetWorkspace()
+    {
+        if (Layout is IDock { } currentDock && currentDock.Close.CanExecute(null))
+        {
+            currentDock.Close.Execute(null);
+        }
+
+        var layout = _dockFactory?.CreateLayout();
+        if (layout == null) return;
+        _dockFactory?.InitLayout(layout);
+        Layout = layout;
+    }
+
+    /// <summary>ワークスペースをファイルへ保存する。</summary>
+    public void SaveWorkspaceTo(string filePath)
+    {
+        if (_workspaceStore == null || string.IsNullOrWhiteSpace(filePath)) return;
+        var json = _workspaceStore.SerializeLayout(Layout);
+        if (json == null) return;
+
+        var directory = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        File.WriteAllText(filePath, json);
+    }
+
+    /// <summary>ワークスペースをファイルから読み込む。</summary>
+    public void OpenWorkspaceFrom(string filePath)
+    {
+        if (_workspaceStore == null || _dockFactory == null || string.IsNullOrWhiteSpace(filePath)) return;
+        if (!File.Exists(filePath)) throw new FileNotFoundException("ワークスペースファイルが見つかりません。", filePath);
+
+        var json = File.ReadAllText(filePath);
+        var root = _workspaceStore.DeserializeLayout(json)
+            ?? throw new InvalidOperationException("ワークスペースファイルの形式が不正です。");
+
+        if (Layout is IDock { } currentDock && currentDock.Close.CanExecute(null))
+        {
+            currentDock.Close.Execute(null);
+        }
+
+        _dockFactory.InitLayout(root);
+        Layout = root;
+    }
+
+    /// <summary>既定の場所へ現在のレイアウトを自動保存する (終了時)。</summary>
+    public void SaveLastWorkspace()
+    {
+        var path = GetDefaultWorkspacePath();
+        if (path == null) return;
+        try
+        {
+            SaveWorkspaceTo(path);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"ワークスペースの自動保存に失敗しました: {ex.Message}");
+        }
+    }
+
+    private void RestoreLastWorkspace()
+    {
+        var path = GetDefaultWorkspacePath();
+        if (path == null || !File.Exists(path)) return;
+        try
+        {
+            OpenWorkspaceFrom(path);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"ワークスペースの復元に失敗しました: {ex.Message}");
+        }
+    }
+
+    private static string? GetDefaultWorkspacePath()
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (string.IsNullOrEmpty(appData)) return null; // 永続化できない環境 (Android 等)
+        return Path.Combine(appData, "OverAffects", "workspace.json");
     }
 
     // ---- モデル変更後の UI 再同期 ----
@@ -956,6 +1082,16 @@ public partial class ProjectViewModel : ObservableObject
     }
 
     public Project Model => _project;
+
+    /// <summary>プロジェクトパネルからの新規コンポジション要求 (MainViewModel が処理する)。</summary>
+    public event Action? NewCompositionRequested;
+
+    /// <summary>プロジェクトパネルからの画像読み込み要求 (MainViewModel が処理する)。</summary>
+    public event Action<string>? ImageImportRequested;
+
+    public void RaiseNewCompositionRequested() => NewCompositionRequested?.Invoke();
+
+    public void RaiseImageImported(string filePath) => ImageImportRequested?.Invoke(filePath);
 
     /// <summary>開いたプロジェクトへ差し替えて一覧を作り直す。</summary>
     public void ReplaceProject(Project project)

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
+using MotionStudio.App.ViewModels;
 
 namespace MotionStudio.App;
 
@@ -9,17 +10,25 @@ public partial class MainWindow : Window
     {
         AvaloniaXamlLoader.Load(this);
 
-        if (this.Find<MainView>("Editor") is { } editor && editor.DataContext is ViewModels.MainViewModel vm)
+        if (this.Find<MainView>("Editor") is { } editor && editor.DataContext is MainViewModel vm)
         {
             UpdateTitle(vm);
             vm.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(ViewModels.MainViewModel.ProjectDisplayName))
+                if (e.PropertyName == nameof(MainViewModel.ProjectDisplayName))
                     UpdateTitle(vm);
             };
         }
     }
 
-    private void UpdateTitle(ViewModels.MainViewModel vm)
+    /// <inheritdoc />
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        // 終了時にドッキングレイアウトを既定の場所へ自動保存する。
+        (this.Find<MainView>("Editor")?.DataContext as MainViewModel)?.SaveLastWorkspace();
+    }
+
+    private void UpdateTitle(MainViewModel vm)
         => Title = $"OverAffects — {vm.ProjectDisplayName}";
 }

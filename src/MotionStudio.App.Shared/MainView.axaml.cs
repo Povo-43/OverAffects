@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
+using MotionStudio.App.Docking;
 using MotionStudio.App.ViewModels;
 using MotionStudio.App.Views;
 using System;
@@ -11,6 +12,8 @@ namespace MotionStudio.App;
 
 /// <summary>
 /// エディタ本体。デスクトップ (MainWindow) と Android の両方からホストされる。
+/// パネルはドッキングレイアウト (Dock.Avalonia) で配置され、
+/// ワークスペースとして保存/読み込みできる。
 /// </summary>
 public partial class MainView : UserControl
 {
@@ -18,28 +21,30 @@ public partial class MainView : UserControl
     {
         AvaloniaXamlLoader.Load(this);
 
-        if (this.Find<ProjectPanel>("ProjectPanel") is { } projectPanel)
-        {
-            projectPanel.NewCompositionRequested += () =>
-            {
-                if (DataContext is MainViewModel vm)
-                    vm.NewCompositionCommand.Execute(null);
-            };
-            projectPanel.ImageImported += path =>
-            {
-                if (DataContext is MainViewModel vm)
-                    vm.ImportImage(path);
-            };
-        }
-
         if (DataContext is MainViewModel viewModel)
         {
-            viewModel.SaveProjectRequested += async (_, _) => await SaveProjectAsAsync(viewModel);
-            viewModel.OpenProjectRequested += async (_, _) => await OpenProjectAsync(viewModel);
+            HookViewModel(viewModel);
         }
+
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainViewModel viewModel)
+            {
+                HookViewModel(viewModel);
+            }
+        };
     }
 
-    private async Task SaveProjectAsAsync(MainViewModel viewModel)
+    private void HookViewModel(MainViewModel viewModel)
+    {
+        // ドッキングパネルのビュー解決 (Id → パネルビュー)
+        this.DataTemplates.Add(new DockPanelLocator());
+
+        viewModel.SaveWorkspaceRequested += async (_, _) => await SaveWorkspaceAsync(viewModel);
+        viewModel.OpenWorkspaceRequested += async (_, _) => await OpenWorkspaceAsync(viewModel);
+    }
+
+    private async Task SaveWorkspaceAsync(MainViewModel viewModel)
     {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel?.StorageProvider is not { } storage) return;
@@ -48,27 +53,25 @@ public partial class MainView : UserControl
         {
             var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "プロジェクトを保存",
-                SuggestedFileName = string.IsNullOrWhiteSpace(viewModel.ProjectDisplayName)
-                    ? "project"
-                    : viewModel.ProjectDisplayName,
-                DefaultExtension = "oaffects",
+                Title = "ワークスペースを保存",
+                SuggestedFileName = "workspace",
+                DefaultExtension = "oaworkspace",
                 FileTypeChoices = new[]
                 {
-                    new FilePickerFileType("OverAffects プロジェクト") { Patterns = new[] { "*.oaffects" } },
+                    new FilePickerFileType("OverAffects ワークスペース") { Patterns = new[] { "*.oaworkspace" } },
                 },
             });
 
             if (file is null) return;
-            viewModel.SaveProjectTo(file.Path.LocalPath);
+            viewModel.SaveWorkspaceTo(file.Path.LocalPath);
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"プロジェクト保存に失敗: {ex}");
+            System.Diagnostics.Debug.WriteLine($"ワークスペース保存に失敗: {ex}");
         }
     }
 
-    private async Task OpenProjectAsync(MainViewModel viewModel)
+    private async Task OpenWorkspaceAsync(MainViewModel viewModel)
     {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel?.StorageProvider is not { } storage) return;
@@ -77,21 +80,21 @@ public partial class MainView : UserControl
         {
             var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "プロジェクトを開く",
+                Title = "ワークスペースを読み込む",
                 AllowMultiple = false,
                 FileTypeFilter = new[]
                 {
-                    new FilePickerFileType("OverAffects プロジェクト") { Patterns = new[] { "*.oaffects" } },
+                    new FilePickerFileType("OverAffects ワークスペース") { Patterns = new[] { "*.oaworkspace" } },
                     FilePickerFileTypes.All,
                 },
             });
 
             if (files.Count == 0) return;
-            viewModel.OpenProjectFrom(files[0].Path.LocalPath);
+            viewModel.OpenWorkspaceFrom(files[0].Path.LocalPath);
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"プロジェクト読み込みに失敗: {ex}");
+            System.Diagnostics.Debug.WriteLine($"ワークスペース読み込みに失敗: {ex}");
         }
     }
 }

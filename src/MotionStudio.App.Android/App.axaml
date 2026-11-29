@@ -1,10 +1,13 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:themes="using:Dock.Avalonia.Themes.Fluent"
              x:Class="MotionStudio.App.Android.App"
              RequestedThemeVariant="Dark">
 
     <Application.Styles>
         <Fluent2Theme />
+        <themes:DockFluentTheme DensityStyle="Normal" />
+        <StyleInclude Source="avares://MotionStudio.App.Shared/Themes/ColorPickerTheme.axaml" />
     </Application.Styles>
 
     <Application.Resources>
