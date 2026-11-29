@@ -6,9 +6,10 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <RootNamespace>MotionStudio</RootNamespace>
     <AnalysisLevel>latest-Recommended</AnalysisLevel>
+    <Version>1.0.4</Version>
   </PropertyGroup>
 
-  <!-- 共通 NuGet ソース設定 -->
+  <!-- Common NuGet source configuration -->
   <ItemGroup Condition="'$(RestoreSources)' == ''">
     <PackageSource Include="https://api.nuget.org/v3/index.json">
       <Key>nuget.org</Key>

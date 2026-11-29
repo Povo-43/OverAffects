@@ -1,29 +1,36 @@
-using Android.Runtime;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Markup.Xaml;
-using Avalonia;
+using Avalonia.Layout;
 
 namespace MotionStudio.App.Android;
 
-[Preserve(AllMembers = true)]
-public class App : Avalonia.Application
+public sealed class App : Avalonia.Application
 {
     public override void Initialize()
     {
-        AvaloniaXamlLoader.Load(this);
+        // This Android project does not contain App.axaml.
+        // Do not call AvaloniaXamlLoader.Load(this) without a compiled XAML resource.
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
+        if (ApplicationLifetime is IActivityApplicationLifetime activityLifetime)
         {
-            singleViewPlatform.MainView = new Avalonia.Controls.TextBlock
-            {
-                Text = "OverAffects - Android",
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            };
+            activityLifetime.MainViewFactory = CreateMainView;
         }
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewLifetime)
+        {
+            singleViewLifetime.MainView = CreateMainView();
+        }
+
+        base.OnFrameworkInitializationCompleted();
     }
+
+    private static Control CreateMainView() => new TextBlock
+    {
+        Text = "OverAffects",
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center
+    };
 }

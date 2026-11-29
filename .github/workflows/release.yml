@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag name'
+        description: '既存のリリース対象タグ（例: v1.0.4）'
         required: true
-        default: 'v1.0.1'
+        type: string
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -19,149 +19,135 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      release_tag: ${{ steps.set_tag.outputs.tag }}
-      app_version: ${{ steps.set_tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
-      - name: Restore dependencies
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG_NAME="${{ inputs.tag_name }}"
+          else
+            TAG_NAME="${GITHUB_REF_NAME}"
+          fi
+
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag: $TAG_NAME (expected vMAJOR.MINOR.PATCH)"
+            exit 1
+          fi
+
+          TAG_VERSION="${TAG_NAME#v}"
+          PROJECT_VERSION="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)"
+          if [[ -z "$PROJECT_VERSION" || "$TAG_VERSION" != "$PROJECT_VERSION" ]]; then
+            echo "Version mismatch: tag=$TAG_VERSION project=$PROJECT_VERSION"
+            exit 1
+          fi
+
+          if ! git rev-parse -q --verify "refs/tags/$TAG_NAME" >/dev/null; then
+            echo "Tag $TAG_NAME does not exist in this repository."
+            exit 1
+          fi
+
+          echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Restore desktop solution
         run: dotnet restore MotionStudio.slnx
 
-      - name: Build (Release)
+      - name: Build desktop solution
         run: dotnet build MotionStudio.slnx -c Release --no-restore
 
       - name: Run tests
         run: dotnet test MotionStudio.slnx -c Release --no-build --verbosity normal
 
-      - name: Set release tag
-        id: set_tag
-        run: |
-          TAG="${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}"
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-          APP_VERSION=${TAG#v}
-          echo "app_version=$APP_VERSION" >> $GITHUB_OUTPUT
-
       - name: Publish Linux (x64)
-        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r linux-x64 --self-contained false -o publish/linux-x64 --no-restore
+        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r linux-x64 --self-contained true -o publish/linux-x64
 
       - name: Publish Windows (x64)
-        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r win-x64 --self-contained false -o publish/win-x64 --no-restore
+        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r win-x64 --self-contained true -o publish/win-x64
+
+      - name: Publish Android APK
+        run: |
+          dotnet workload install android
+          dotnet restore src/MotionStudio.App.Android/MotionStudio.App.Android.csproj
+          dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk -o publish/android
+
+      - name: Sign Android APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > release.keystore
+          APK="$(find publish/android -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/zipalign" -f -v 4 "$APK" publish/android/OverAffects-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks release.keystore --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out "publish/android/OverAffects_${{ steps.version.outputs.version }}_android.apk" publish/android/OverAffects-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose "publish/android/OverAffects_${{ steps.version.outputs.version }}_android.apk"
+          rm -f release.keystore publish/android/OverAffects-aligned.apk
+
+      - name: Package Linux executable
+        run: |
+          cp publish/linux-x64/MotionStudio.App publish/linux-x64/OverAffects
+          chmod +x publish/linux-x64/OverAffects
+          cd publish/linux-x64
+          zip -qr "../../OverAffects_${{ steps.version.outputs.version }}_linux-x64.zip" .
+
+      - name: Package Windows executable
+        run: |
+          cd publish/win-x64
+          zip -qr "../../OverAffects_${{ steps.version.outputs.version }}_win-x64.zip" .
+
+      - name: Build Debian package
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          mkdir -p deb/DEBIAN deb/opt/overaffects deb/usr/share/applications
+          cp -a publish/linux-x64/. deb/opt/overaffects/
+          cat > deb/DEBIAN/control <<EOF
+          Package: overaffects
+          Version: $VERSION
+          Section: graphics
+          Priority: optional
+          Architecture: amd64
+          Maintainer: OverAffects
+          Description: Cross-platform motion graphics editor
+          EOF
+          cat > deb/usr/share/applications/overaffects.desktop <<'EOF'
+          [Desktop Entry]
+          Name=OverAffects
+          Exec=/opt/overaffects/OverAffects
+          Type=Application
+          Categories=AudioVideo;Video;
+          Terminal=false
+          EOF
+          chmod 755 deb/opt/overaffects/OverAffects
+          dpkg-deb --build deb "OverAffects_${VERSION}_amd64.deb"
 
       - name: Create GitHub Release
-        id: create_release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.set_tag.outputs.tag }}
-          name: OverAffects ${{ steps.set_tag.outputs.tag }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: OverAffects ${{ steps.version.outputs.tag }}
           draft: false
           prerelease: false
           generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Rename Linux executable
-        run: cp publish/linux-x64/MotionStudio.App publish/linux-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_linux-x64
-
-      - name: Upload Linux build
-        uses: softprops/action-gh-release@v1
-        with:
-          files: publish/linux-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_linux-x64
-          tag_name: ${{ steps.set_tag.outputs.tag }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Rename Windows executable
-        run: cp publish/win-x64/MotionStudio.App.exe publish/win-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_win-x64.exe
-
-      - name: Upload Windows build
-        uses: softprops/action-gh-release@v1
-        with:
-          files: publish/win-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_win-x64.exe
-          tag_name: ${{ steps.set_tag.outputs.tag }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build Debian package (.deb)
-        run: |
-          DEB_VERSION=${{ steps.set_tag.outputs.tag }}
-          DEB_VERSION=${DEB_VERSION#v}
-          rm -rf deb && mkdir -p deb/usr/local/bin deb/DEBIAN
-          cp -r publish/linux-x64/* deb/usr/local/bin/
-          cat > deb/DEBIAN/control <<EOF
-          Package: overaffects
-          Version: ${DEB_VERSION}
-          Section: video
-          Priority: optional
-          Architecture: amd64
-          Maintainer: OverAffects Team <overaffects@example.com>
-          Description: Cross-platform motion graphics editor (After Effects-like)
-          EOF
-          chmod 755 deb/usr/local/bin/MotionStudio.App
-          dpkg-deb --build deb OverAffects_${DEB_VERSION}_amd64.deb
-          ls -la OverAffects_${DEB_VERSION}_amd64.deb
-
-      - name: Upload Debian package
-        uses: softprops/action-gh-release@v1
-        with:
-          files: OverAffects_${{ steps.set_tag.outputs.app_version }}_amd64.deb
-          tag_name: ${{ steps.set_tag.outputs.tag }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build AppImage
-        continue-on-error: true
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq libfuse3 >/dev/null 2>&1 || true
-          mkdir -p AppDir/usr/bin AppDir/meta
-          cp publish/linux-x64/MotionStudio.App AppDir/usr/bin/OverAffects
-          chmod +x AppDir/usr/bin/OverAffects
-          cat > AppDir/meta/overaffects.desktop <<EOF
-          [Desktop Entry]
-          Name=OverAffects
-          Exec=OverAffects
-          Icon=overaffects
-          Type=Application
-          Categories=Video;AudioVideo;
-          EOF
-          wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
-          chmod +x appimagetool
-          ./appimagetool AppDir OverAffects_${{ steps.set_tag.outputs.app_version }}_x86_64.AppImage
-
-      - name: Upload AppImage
-        continue-on-error: true
-        uses: softprops/action-gh-release@v1
-        with:
-          files: OverAffects_*.AppImage
-          tag_name: ${{ steps.set_tag.outputs.tag }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install Android workload
-        run: dotnet workload install android
-
-      - name: Build Android APK (signed)
-        run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
-          dotnet restore src/MotionStudio.App.Android/MotionStudio.App.Android.csproj
-          dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release --framework net10.0-android -o publish/android --no-restore \
-            /p:AndroidKeyStore=true \
-            /p:AndroidSigningKeyStore="$PWD/release.keystore" \
-            /p:AndroidSigningStorePass="${{ secrets.ANDROID_KEY_PASSWORD }}" \
-            /p:AndroidSigningKeyPass="${{ secrets.ANDROID_KEY_PASSWORD }}" \
-            /p:AndroidSigningKeyAlias="${{ secrets.ANDROID_KEY_ALIAS }}"
-          cp publish/android/*.apk publish/android/OverAffects_${{ steps.set_tag.outputs.app_version }}_android.apk
-          ls -la publish/android/OverAffects_${{ steps.set_tag.outputs.app_version }}_android.apk
-
-      - name: Upload APK
-        uses: softprops/action-gh-release@v1
-        with:
-          files: publish/android/OverAffects_${{ steps.set_tag.outputs.app_version }}_android.apk
-          tag_name: ${{ steps.set_tag.outputs.tag }}
+          fail_on_unmatched_files: true
+          files: |
+            OverAffects_${{ steps.version.outputs.version }}_win-x64.zip
+            OverAffects_${{ steps.version.outputs.version }}_linux-x64.zip
+            OverAffects_${{ steps.version.outputs.version }}_amd64.deb
+            publish/android/OverAffects_${{ steps.version.outputs.version }}_android.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
