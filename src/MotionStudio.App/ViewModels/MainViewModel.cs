@@ -13,6 +13,7 @@ using MotionStudio.Media.Media;
 using MotionStudio.Media.Abstractions;
 using MotionStudio.Rendering.Rendering;
 using MotionStudio.Rendering.Abstractions;
+using MotionStudio.Storage;
 using SkiaSharp;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -29,6 +30,7 @@ public partial class MainViewModel : ObservableObject
     private string? _videoDecoderFilePath;
     private VideoFrameCache? _videoFrameCache;
     private readonly Dictionary<string, float[]> _waveformData = new();
+    private AutoSaveService? _autoSaveService;
 
     public MainViewModel()
     {
@@ -66,6 +68,14 @@ public partial class MainViewModel : ObservableObject
         ExportMp4Command = new AsyncRelayCommand(OnExportMp4);
         UndoCommand = new RelayCommand(OnUndo, () => _commandHistory.CanUndo);
         RedoCommand = new RelayCommand(OnRedo, () => _commandHistory.CanRedo);
+
+        // 自動保存サービスを初期化。
+        _autoSaveService = new AutoSaveService();
+        _autoSaveService.Project = _project;
+        _autoSaveService.IntervalSeconds = 300;
+        _autoSaveService.Saved += (s, e) => System.Diagnostics.Debug.WriteLine($"自動保存完了: {e.FilePath}");
+        _autoSaveService.Failed += (s, e) => System.Diagnostics.Debug.WriteLine($"自動保存失敗: {e.Exception.Message}");
+        _autoSaveService.Start();
     }
 
     public ProjectViewModel Project { get; }
