@@ -1,11 +1,11 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia;
 
 namespace MotionStudio.App.Android;
 
-public class App : Application
+public class App : Avalonia.Application
 {
     public override void Initialize()
     {
@@ -16,7 +16,7 @@ public class App : Application
     {
         if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
         {
-            singleViewPlatform.MainView = new TextBlock
+            singleViewPlatform.MainView = new Avalonia.Controls.TextBlock
             {
                 Text = "OverAffects - Android",
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
