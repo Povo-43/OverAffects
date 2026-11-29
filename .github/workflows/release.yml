@@ -72,13 +72,15 @@ jobs:
             find publish/ -type f | head -20
             exit 1
           fi
-          echo "file=$FILE" >> $GITHUB_OUTPUT
-          echo "Linux executable: $FILE"
+          # GitHub doesn't allow ".App" extension - rename to .linux
+          cp "$FILE" "publish/linux-x64/MotionStudio-linux"
+          echo "file=publish/linux-x64/MotionStudio-linux" >> $GITHUB_OUTPUT
+          echo "Linux executable: publish/linux-x64/MotionStudio-linux"
 
       - name: Upload Linux build
         uses: softprops/action-gh-release@v1
         with:
-          files: ${{ steps.find_linux.outputs.file }}
+          files: publish/linux-x64/MotionStudio-linux
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
