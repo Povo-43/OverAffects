@@ -21,6 +21,7 @@ jobs:
       contents: write
     outputs:
       release_tag: ${{ steps.set_tag.outputs.tag }}
+      app_version: ${{ steps.set_tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +44,8 @@ jobs:
         run: |
           TAG="${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}"
           echo "tag=$TAG" >> $GITHUB_OUTPUT
+          APP_VERSION=${TAG#v}
+          echo "app_version=$APP_VERSION" >> $GITHUB_OUTPUT
 
       - name: Publish Linux (x64)
         run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r linux-x64 --self-contained false -o publish/linux-x64 --no-restore
@@ -62,22 +65,24 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Prepare Linux executable
-        run: |
-          cp publish/linux-x64/MotionStudio.App publish/linux-x64/MotionStudio-linux
+      - name: Rename Linux executable
+        run: cp publish/linux-x64/MotionStudio.App publish/linux-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_linux-x64
 
       - name: Upload Linux build
         uses: softprops/action-gh-release@v1
         with:
-          files: publish/linux-x64/MotionStudio-linux
+          files: publish/linux-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_linux-x64
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Rename Windows executable
+        run: cp publish/win-x64/MotionStudio.App.exe publish/win-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_win-x64.exe
+
       - name: Upload Windows build
         uses: softprops/action-gh-release@v1
         with:
-          files: publish/win-x64/MotionStudio.App.exe
+          files: publish/win-x64/OverAffects_${{ steps.set_tag.outputs.app_version }}_win-x64.exe
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -98,12 +103,12 @@ jobs:
           Description: Cross-platform motion graphics editor (After Effects-like)
           EOF
           chmod 755 deb/usr/local/bin/MotionStudio.App
-          dpkg-deb --build deb overaffects_${DEB_VERSION}_amd64.deb
+          dpkg-deb --build deb OverAffects_${DEB_VERSION}_amd64.deb
 
       - name: Upload Debian package
         uses: softprops/action-gh-release@v1
         with:
-          files: overaffects_*.deb
+          files: OverAffects_*.deb
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -113,7 +118,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2 >/dev/null 2>&1 || true
           mkdir -p AppDir/usr/bin AppDir/meta
-          cp publish/linux-x64/MotionStudio-linux AppDir/usr/bin/OverAffects
+          cp publish/linux-x64/MotionStudio.App AppDir/usr/bin/OverAffects
           chmod +x AppDir/usr/bin/OverAffects
           cat > AppDir/meta/overaffects.desktop <<EOF
           [Desktop Entry]
@@ -125,13 +130,13 @@ jobs:
           EOF
           wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
           chmod +x appimagetool
-          ./appimagetool AppDir OverAffects-${{ steps.set_tag.outputs.tag }}-x86_64.AppImage
+          ./appimagetool AppDir OverAffects_${{ steps.set_tag.outputs.app_version }}_x86_64.AppImage
 
       - name: Upload AppImage
         continue-on-error: true
         uses: softprops/action-gh-release@v1
         with:
-          files: OverAffects-*.AppImage
+          files: OverAffects_*.AppImage
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -149,12 +154,12 @@ jobs:
             /p:AndroidSigningStorePass="${{ secrets.ANDROID_KEY_PASSWORD }}" \
             /p:AndroidSigningKeyPass="${{ secrets.ANDROID_KEY_PASSWORD }}" \
             /p:AndroidSigningKeyAlias="${{ secrets.ANDROID_KEY_ALIAS }}"
+          cp publish/android/*.apk publish/android/OverAffects_${{ steps.set_tag.outputs.app_version }}_android.apk
 
       - name: Upload APK
         uses: softprops/action-gh-release@v1
         with:
-          files: publish/android/*.apk
+          files: publish/android/OverAffects_*.apk
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
