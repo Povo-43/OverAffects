@@ -19,9 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      upload_url: ${{ steps.create_release.outputs.upload_url }}
-      release_tag: ${{ steps.set_tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -63,21 +60,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Find Linux build output
-        id: find_linux
+      - name: Prepare Linux executable
         run: |
-          echo "=== publish/linux-x64 contents ==="
-          ls -la publish/linux-x64/ 2>/dev/null || echo "Directory not found"
-          # Find the main executable (not a dll/json/pdb/so)
-          FILE=$(find publish/linux-x64 -maxdepth 1 -type f ! -name "*.dll" ! -name "*.json" ! -name "*.pdb" ! -name "*.so" ! -name "*.deps.json" ! -name "*.runtimeconfig.json" 2>/dev/null | head -1)
-          if [ -z "$FILE" ]; then
-            echo "ERROR: Linux executable not found!"
-            exit 1
-          fi
-          # GitHub doesn't allow ".App" extension - rename to .linux
-          cp "$FILE" "publish/linux-x64/MotionStudio-linux"
-          echo "file=publish/linux-x64/MotionStudio-linux" >> $GITHUB_OUTPUT
-          echo "Linux executable: publish/linux-x64/MotionStudio-linux"
+          ls -la publish/linux-x64/
+          cp publish/linux-x64/MotionStudio.App publish/linux-x64/MotionStudio-linux
 
       - name: Upload Linux build
         uses: softprops/action-gh-release@v1
@@ -87,22 +73,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Find Windows build output
-        id: find_windows
-        run: |
-          FILE=$(find publish/win-x64 -name "*.exe" -type f 2>/dev/null | head -1)
-          if [ -z "$FILE" ]; then
-            echo "ERROR: Windows executable not found!"
-            find publish/ -type f | head -20
-            exit 1
-          fi
-          echo "file=$FILE" >> $GITHUB_OUTPUT
-          echo "Windows executable: $FILE"
-
       - name: Upload Windows build
         uses: softprops/action-gh-release@v1
         with:
-          files: ${{ steps.find_windows.outputs.file }}
+          files: publish/win-x64/MotionStudio.App.exe
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -134,13 +108,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build AppImage
+        continue-on-error: true
         run: |
           mkdir -p AppDir/usr/bin AppDir/meta
-          cp -r publish/linux-x64/* AppDir/usr/bin/
+          cp publish/linux-x64/MotionStudio-linux AppDir/usr/bin/OverAffects
+          chmod +x AppDir/usr/bin/OverAffects
           cat > AppDir/meta/overaffects.desktop <<EOF
           [Desktop Entry]
           Name=OverAffects
-          Exec=MotionStudio-linux
+          Exec=OverAffects
           Icon=overaffects
           Type=Application
           Categories=Video;AudioVideo;
@@ -148,9 +124,9 @@ jobs:
           wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
           chmod +x appimagetool
           ./appimagetool AppDir OverAffects-${{ steps.set_tag.outputs.tag }}-x86_64.AppImage
-        continue-on-error: true
 
       - name: Upload AppImage
+        continue-on-error: true
         uses: softprops/action-gh-release@v1
         with:
           files: OverAffects-*.AppImage
