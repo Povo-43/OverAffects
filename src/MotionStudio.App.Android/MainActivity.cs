@@ -11,7 +11,8 @@ namespace MotionStudio.App.Android;
     Theme = "@style/MyTheme.NoActionBar",
     Icon = "@mipmap/icon",
     MainLauncher = true,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode,
+    Exported = true)]
 [IntentFilter(new[] { global::Android.Content.Intent.ActionMain }, Categories = new[] { global::Android.Content.Intent.CategoryLauncher })]
 public class MainActivity : AvaloniaMainActivity
 {
