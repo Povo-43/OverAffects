@@ -104,11 +104,12 @@ jobs:
           EOF
           chmod 755 deb/usr/local/bin/MotionStudio.App
           dpkg-deb --build deb OverAffects_${DEB_VERSION}_amd64.deb
+          ls -la OverAffects_${DEB_VERSION}_amd64.deb
 
       - name: Upload Debian package
         uses: softprops/action-gh-release@v1
         with:
-          files: OverAffects_*.deb
+          files: OverAffects_${{ steps.set_tag.outputs.app_version }}_amd64.deb
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -155,11 +156,12 @@ jobs:
             /p:AndroidSigningKeyPass="${{ secrets.ANDROID_KEY_PASSWORD }}" \
             /p:AndroidSigningKeyAlias="${{ secrets.ANDROID_KEY_ALIAS }}"
           cp publish/android/*.apk publish/android/OverAffects_${{ steps.set_tag.outputs.app_version }}_android.apk
+          ls -la publish/android/OverAffects_${{ steps.set_tag.outputs.app_version }}_android.apk
 
       - name: Upload APK
         uses: softprops/action-gh-release@v1
         with:
-          files: publish/android/OverAffects_*.apk
+          files: publish/android/OverAffects_${{ steps.set_tag.outputs.app_version }}_android.apk
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
