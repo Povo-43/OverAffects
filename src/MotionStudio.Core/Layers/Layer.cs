@@ -88,6 +88,24 @@ public abstract class Layer
     /// <summary>レイヤー合成時のブレンドモード。</summary>
     public BlendMode BlendMode { get; set; } = BlendMode.Normal;
 
+    /// <summary>3D レイヤーとして有効か。</summary>
+    public bool Is3DLayer { get; set; }
+
+    /// <summary>3D 位置 (X, Y, Z)。Z は奥行き。</summary>
+    public Vector3 Position3D { get; set; } = Vector3.Zero;
+
+    /// <summary>3D 回転 (X, Y, Z ラジアン)。</summary>
+    public Vector3 Rotation3D { get; set; } = Vector3.Zero;
+
+    /// <summary>3D スケール (X, Y, Z)。</summary>
+    public Vector3 Scale3D { get; set; } = new(1, 1, 1);
+
+    /// <summary>式ベースプロパティバインディング (プロパティパス -> 数式文字列)。
+    /// 例: "Transform.Position.X" -> "sin(time * 2) * 100"。
+    /// レンダリング時に式を評価してプロパティに適用する。
+    /// </summary>
+    public Dictionary<string, string> ExpressionBindings { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>指定時刻でこのレイヤーがアクティブか (開始~終了範囲内)。</summary>
     public bool IsActiveAt(Time time) => time >= StartTime && time <= EndTime;
 

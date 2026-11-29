@@ -201,3 +201,126 @@ public class LayerBlendModeMaskTests
         Assert.Throws<InvalidOperationException>(() => layer.Validate());
     }
 }
+
+public class ExpressionEngineTests
+{
+    [Fact]
+    public void Evaluate_BasicArithmetic()
+    {
+        var engine = new ExpressionEngine();
+        Assert.Equal(7.0, engine.Evaluate("3 + 4"), 6);
+    }
+
+    [Fact]
+    public void Evaluate_WithVariables()
+    {
+        var engine = new ExpressionEngine();
+        engine.SetVariable("x", 10);
+        engine.SetVariable("y", 5);
+        Assert.Equal(50.0, engine.Evaluate("x * y"), 6);
+    }
+
+    [Fact]
+    public void Evaluate_WithFunctions()
+    {
+        var engine = new ExpressionEngine();
+        Assert.Equal(0.0, engine.Evaluate("sin(0)"), 6);
+        Assert.Equal(1.0, engine.Evaluate("cos(0)"), 6);
+        Assert.Equal(5.0, engine.Evaluate("abs(-5)"), 6);
+    }
+
+    [Fact]
+    public void Evaluate_WithTimeVariable()
+    {
+        var engine = new ExpressionEngine();
+        engine.SetVariable("time", 2.0);
+        Assert.Equal(4.0, engine.Evaluate("time * 2"), 6);
+    }
+
+    [Fact]
+    public void Evaluate_WithParentheses()
+    {
+        var engine = new ExpressionEngine();
+        Assert.Equal(20.0, engine.Evaluate("(2 + 3) * 4"), 6);
+    }
+
+    [Fact]
+    public void Evaluate_ThrowsOnUndefinedVariable()
+    {
+        var engine = new ExpressionEngine();
+        Assert.Throws<ExpressionException>(() => engine.Evaluate("undefined_var"));
+    }
+}
+
+public class ParticleSystemTests
+{
+    [Fact]
+    public void Emit_AddsParticle()
+    {
+        var ps = new ParticleSystem
+        {
+            EmissionRate = 0, // 手動で Emit する
+        };
+        ps.Emit();
+        Assert.Single(ps.Particles);
+        Assert.True(ps.Particles[0].Active);
+    }
+
+    [Fact]
+    public void Update_ReducesLife()
+    {
+        var ps = new ParticleSystem
+        {
+            EmissionRate = 0,
+            LifeMin = 0.1f,
+            LifeMax = 0.1f,
+        };
+        ps.Emit();
+        ps.Update(0.2);
+        Assert.False(ps.Particles[0].Active);
+    }
+
+    [Fact]
+    public void Update_AppliesGravity()
+    {
+        var ps = new ParticleSystem
+        {
+            EmissionRate = 0,
+            Gravity = new Vector2(0, 100),
+            Damping = 1f,
+        };
+        ps.Emit();
+        var initialVel = ps.Particles[0].Velocity;
+        ps.Update(1.0);
+        Assert.True(ps.Particles[0].Velocity.Y > initialVel.Y);
+    }
+}
+
+public class Layer3DTests
+{
+    [Fact]
+    public void Layer_Default_IsNot3D()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Test");
+        Assert.False(layer.Is3DLayer);
+    }
+
+    [Fact]
+    public void Layer_3DProperties_DefaultValues()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Test");
+        layer.Is3DLayer = true;
+        Assert.Equal(Vector3.Zero, layer.Position3D);
+        Assert.Equal(Vector3.Zero, layer.Rotation3D);
+        Assert.Equal(new Vector3(1, 1, 1), layer.Scale3D);
+    }
+
+    [Fact]
+    public void Layer_ExpressionBinding_CanBeAdded()
+    {
+        var layer = new MotionStudio.Core.Layers.ImageLayer("l1", "Test");
+        layer.ExpressionBindings["Transform.Position.X"] = "time * 100";
+        Assert.True(layer.ExpressionBindings.ContainsKey("Transform.Position.X"));
+        Assert.Equal("time * 100", layer.ExpressionBindings["Transform.Position.X"]);
+    }
+}

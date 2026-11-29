@@ -18,6 +18,7 @@ public sealed class CompositionRenderer : IDisposable
     private readonly Func<IMediaSource, SKImage?>? _mediaImageResolver;
     private readonly Func<IMediaSource, Time, SKImage?>? _videoFrameResolver;
     private readonly IVideoFrameCache? _videoFrameCache;
+    private readonly ExpressionEngine _expressionEngine = new();
     private bool _disposed;
 
     /// <summary>コンストラクタ。</summary>
@@ -90,11 +91,51 @@ public sealed class CompositionRenderer : IDisposable
         var opacity = Math.Clamp(layer.Opacity * transformOpacity, 0f, 1f);
         if (opacity <= 0f) return;
 
+        // 式ベースプロパティバインディングを評価して適用。
+        if (layer.ExpressionBindings.Count > 0)
+        {
+            _expressionEngine.SetVariable("time", time.ToSeconds());
+            foreach (var binding in layer.ExpressionBindings)
+            {
+                try
+                {
+                    var value = _expressionEngine.Evaluate(binding.Value);
+                    ApplyExpressionBinding(layer, binding.Key, (float)value);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn($"式評価エラー ({binding.Key}={binding.Value}): {ex.Message}");
+                }
+            }
+
+            // 式適用後、不透明度を再計算。
+            transformOpacity = layer.Transform.GetOpacityAt(time, layer.Animation);
+            opacity = Math.Clamp(layer.Opacity * transformOpacity, 0f, 1f);
+            if (opacity <= 0f) return;
+        }
+
         // エフェクトフィルタを構築。
         var effectFilter = BuildEffectFilter(layer, time);
 
         canvas.Save();
         canvas.SetMatrix(combinedTransform);
+
+        // 3D レイヤーの場合、3D 変換を 2D 投影に近似して適用。
+        if (layer.Is3DLayer)
+        {
+            // Z 奥行きをスケールに反映（簡易的な遠近法）。
+            var zScale = 1f / (1f + layer.Position3D.Z * 0.001f);
+            canvas.Scale(zScale, zScale);
+
+            // 3D 回転を Z 軸回転に近似（X,Y 回転は 2D では表現困難のため Z のみ適用）。
+            canvas.RotateDegrees(layer.Rotation3D.Z * 180f / System.MathF.PI);
+
+            // 3D 位置の X, Y をオフセットとして適用。
+            canvas.Translate(layer.Position3D.X * zScale, layer.Position3D.Y * zScale);
+
+            // 3D スケールを適用。
+            canvas.Scale(layer.Scale3D.X * zScale, layer.Scale3D.Y * zScale);
+        }
 
         // ブレンドモードを適用。
         var paint = new SKPaint { IsAntialias = true };
@@ -663,6 +704,84 @@ public sealed class CompositionRenderer : IDisposable
         _disposed = true;
         _videoFrameCache?.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>式バインディングをレイヤープロパティに適用する。</summary>
+    private static void ApplyExpressionBinding(Layer layer, string propertyPath, float value)
+    {
+        var parts = propertyPath.Split('.');
+
+        if (parts.Length >= 2 && parts[0].Equals("transform", StringComparison.OrdinalIgnoreCase))
+        {
+            switch (parts[1].ToLowerInvariant())
+            {
+                case "position":
+                    if (parts.Length >= 3)
+                    {
+                        var pos = layer.Transform.Position;
+                        if (parts[2].Equals("x", StringComparison.OrdinalIgnoreCase))
+                            layer.Transform.Position = new Vector2(value, pos.Y);
+                        else if (parts[2].Equals("y", StringComparison.OrdinalIgnoreCase))
+                            layer.Transform.Position = new Vector2(pos.X, value);
+                    }
+                    break;
+                case "scale":
+                    if (parts.Length >= 3)
+                    {
+                        var scale = layer.Transform.Scale;
+                        if (parts[2].Equals("x", StringComparison.OrdinalIgnoreCase))
+                            layer.Transform.Scale = new Vector2(value, scale.Y);
+                        else if (parts[2].Equals("y", StringComparison.OrdinalIgnoreCase))
+                            layer.Transform.Scale = new Vector2(scale.X, value);
+                    }
+                    break;
+                case "rotationdegrees":
+                    layer.Transform.RotationDegrees = value;
+                    break;
+                case "opacity":
+                    layer.Transform.Opacity = value;
+                    break;
+            }
+        }
+        else if (parts.Length == 1)
+        {
+            switch (parts[0].ToLowerInvariant())
+            {
+                case "opacity":
+                    layer.Opacity = value;
+                    break;
+            }
+        }
+        else if (parts.Length >= 3)
+        {
+            switch (parts[0].ToLowerInvariant())
+            {
+                case "position3d":
+                    if (parts[2].Equals("x", StringComparison.OrdinalIgnoreCase))
+                        layer.Position3D = new Vector3(value, layer.Position3D.Y, layer.Position3D.Z);
+                    else if (parts[2].Equals("y", StringComparison.OrdinalIgnoreCase))
+                        layer.Position3D = new Vector3(layer.Position3D.X, value, layer.Position3D.Z);
+                    else if (parts[2].Equals("z", StringComparison.OrdinalIgnoreCase))
+                        layer.Position3D = new Vector3(layer.Position3D.X, layer.Position3D.Y, value);
+                    break;
+                case "rotation3d":
+                    if (parts[2].Equals("x", StringComparison.OrdinalIgnoreCase))
+                        layer.Rotation3D = new Vector3(value, layer.Rotation3D.Y, layer.Rotation3D.Z);
+                    else if (parts[2].Equals("y", StringComparison.OrdinalIgnoreCase))
+                        layer.Rotation3D = new Vector3(layer.Rotation3D.X, value, layer.Rotation3D.Z);
+                    else if (parts[2].Equals("z", StringComparison.OrdinalIgnoreCase))
+                        layer.Rotation3D = new Vector3(layer.Rotation3D.X, layer.Rotation3D.Y, value);
+                    break;
+                case "scale3d":
+                    if (parts[2].Equals("x", StringComparison.OrdinalIgnoreCase))
+                        layer.Scale3D = new Vector3(value, layer.Scale3D.Y, layer.Scale3D.Z);
+                    else if (parts[2].Equals("y", StringComparison.OrdinalIgnoreCase))
+                        layer.Scale3D = new Vector3(layer.Scale3D.X, value, layer.Scale3D.Z);
+                    else if (parts[2].Equals("z", StringComparison.OrdinalIgnoreCase))
+                        layer.Scale3D = new Vector3(layer.Scale3D.X, layer.Scale3D.Y, value);
+                    break;
+            }
+        }
     }
 
     /// <summary>Core.BlendMode を SkiaSharp SKBlendMode に変換する。</summary>
