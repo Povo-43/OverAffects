@@ -1,3 +1,4 @@
+using Android.Runtime;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -5,6 +6,7 @@ using Avalonia;
 
 namespace MotionStudio.App.Android;
 
+[Preserve(AllMembers = true)]
 public class App : Avalonia.Application
 {
     public override void Initialize()
