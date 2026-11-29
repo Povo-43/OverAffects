@@ -56,7 +56,7 @@
                         Classes.has-key="{Binding PositionXHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Position.X" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.PositionX, Mode=TwoWay}" />
+            <TextBox x:Name="PositionXBox" Classes="inspector-input" Text="{Binding SelectedLayer.PositionX, Mode=TwoWay}" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="位置 Y" />
@@ -64,7 +64,7 @@
                         Classes.has-key="{Binding PositionYHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Position.Y" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.PositionY, Mode=TwoWay}" />
+            <TextBox x:Name="PositionYBox" Classes="inspector-input" Text="{Binding SelectedLayer.PositionY, Mode=TwoWay}" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="スケール X" />
@@ -72,7 +72,7 @@
                         Classes.has-key="{Binding ScaleXHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Scale.X" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.ScaleX, Mode=TwoWay}" />
+            <TextBox x:Name="ScaleXBox" Classes="inspector-input" Text="{Binding SelectedLayer.ScaleX, Mode=TwoWay}" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="スケール Y" />
@@ -80,7 +80,7 @@
                         Classes.has-key="{Binding ScaleYHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Scale.Y" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.ScaleY, Mode=TwoWay}" />
+            <TextBox x:Name="ScaleYBox" Classes="inspector-input" Text="{Binding SelectedLayer.ScaleY, Mode=TwoWay}" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="回転 (deg)" />
@@ -88,7 +88,7 @@
                         Classes.has-key="{Binding RotationHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.RotationDegrees" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.Rotation, Mode=TwoWay}" />
+            <TextBox x:Name="RotationBox" Classes="inspector-input" Text="{Binding SelectedLayer.Rotation, Mode=TwoWay}" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="アンカー X" />
@@ -96,7 +96,7 @@
                         Classes.has-key="{Binding AnchorXHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.AnchorPoint.X" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.AnchorX, Mode=TwoWay}" />
+            <TextBox x:Name="AnchorXBox" Classes="inspector-input" Text="{Binding SelectedLayer.AnchorX, Mode=TwoWay}" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="アンカー Y" />
@@ -104,7 +104,7 @@
                         Classes.has-key="{Binding AnchorYHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.AnchorPoint.Y" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.AnchorY, Mode=TwoWay}" />
+            <TextBox x:Name="AnchorYBox" Classes="inspector-input" Text="{Binding SelectedLayer.AnchorY, Mode=TwoWay}" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="8,6,0,0">
                 <TextBlock Classes="inspector-label" Text="不透明度" />
@@ -112,7 +112,7 @@
                         Classes.has-key="{Binding OpacityHasKey}"
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Opacity" />
             </Grid>
-            <TextBox Classes="inspector-input" Text="{Binding SelectedLayer.Opacity, Mode=TwoWay}" />
+            <TextBox x:Name="OpacityBox" Classes="inspector-input" Text="{Binding SelectedLayer.Opacity, Mode=TwoWay}" />
 
             <TextBlock Classes="inspector-label" Text="タイミング" />
             <TextBlock Text="{Binding SelectedLayer.StartTime, StringFormat='開始: {0:F3} s'}" Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11" />

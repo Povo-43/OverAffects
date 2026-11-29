@@ -8,6 +8,7 @@ using MotionStudio.Core.Media;
 using MotionStudio.Core.Project;
 using MotionStudio.Core.Timeline;
 using MotionStudio.Core.Animation;
+using MotionStudio.Core.Effects;
 using MotionStudio.Core.Undo;
 using MotionStudio.Media.Media;
 using MotionStudio.Media.Abstractions;
@@ -66,6 +67,7 @@ public partial class MainViewModel : ObservableObject
             if (e.PropertyName == nameof(TimelineViewModel.CurrentTimeSeconds))
             {
                 Inspector.PlayheadSeconds = Timeline.CurrentTimeSeconds;
+                Composition.PlayheadSeconds = Timeline.CurrentTimeSeconds;
                 RequestPreview(Timeline.CurrentTimeSeconds);
             }
         };
@@ -83,6 +85,7 @@ public partial class MainViewModel : ObservableObject
             {
                 Timeline.SetSelectedLayer(Composition.SelectedLayer?.Model);
                 GraphEditor.BindLayer(Composition.SelectedLayer);
+                Inspector.SelectedLayer = Composition.SelectedLayer;
             }
         };
         Composition.Layers.CollectionChanged += (_, _) => Timeline.RefreshLayers();
@@ -95,6 +98,11 @@ public partial class MainViewModel : ObservableObject
         // キーフレーム操作 (インスペクターのトグル / グラフエディター)
         Inspector.ToggleKeyframeRequested += (_, propertyPath) => OnToggleKeyframe(propertyPath);
         GraphEditor.KeyframeChangeRequested += (_, e) => ApplyKeyframeChange(e);
+
+        // プロパティ編集 / ビューア操作 / エフェクト操作 (すべて Undo 履歴へ積む)
+        Inspector.PropertyEditCommitted += OnInspectorPropertyCommitted;
+        Composition.LayerVisualCommitted += OnLayerVisualCommitted;
+        Composition.EffectChangeRequested += OnEffectChangeRequested;
         RequestPreview(0);
 
         NewCompositionCommand = new RelayCommand(OnNewComposition);
@@ -104,6 +112,8 @@ public partial class MainViewModel : ObservableObject
         AddSolidLayerCommand = new RelayCommand(OnAddSolidLayer);
         AddNullLayerCommand = new RelayCommand(OnAddNullLayer);
         AddAdjustmentLayerCommand = new RelayCommand(OnAddAdjustmentLayer);
+        BringForwardCommand = new RelayCommand(OnBringSelectedLayerForward, () => Composition.SelectedLayer != null);
+        SendBackwardCommand = new RelayCommand(OnSendSelectedLayerBackward, () => Composition.SelectedLayer != null);
         RemoveSelectedLayerCommand = new RelayCommand(OnRemoveSelectedLayer, () => Composition.SelectedLayer != null);
         PlayCommand = new RelayCommand(OnPlay);
         PauseCommand = new RelayCommand(OnPause);
@@ -139,6 +149,8 @@ public partial class MainViewModel : ObservableObject
     public IRelayCommand AddSolidLayerCommand { get; }
     public IRelayCommand AddNullLayerCommand { get; }
     public IRelayCommand AddAdjustmentLayerCommand { get; }
+    public IRelayCommand BringForwardCommand { get; }
+    public IRelayCommand SendBackwardCommand { get; }
     public IRelayCommand RemoveSelectedLayerCommand { get; }
     public IRelayCommand PlayCommand { get; }
     public IRelayCommand PauseCommand { get; }
@@ -280,70 +292,182 @@ public partial class MainViewModel : ObservableObject
     private void OnAddImageLayer()
     {
         var comp = Composition.ActiveComposition;
+        if (comp == null) return;
         var layer = new ImageLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Image Layer");
-        _commandHistory.Execute(new AddLayerCommand(comp, layer));
-        comp.AddLayer(layer);
-        Composition.RefreshLayers();
+        AddLayerInternal(comp, layer);
     }
 
     private void OnAddTextLayer()
     {
         var comp = Composition.ActiveComposition;
+        if (comp == null) return;
         var layer = new TextLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Text Layer");
-        _commandHistory.Execute(new AddLayerCommand(comp, layer));
-        comp.AddLayer(layer);
-        Composition.RefreshLayers();
+        AddLayerInternal(comp, layer);
     }
 
     private void OnAddShapeLayer()
     {
         var comp = Composition.ActiveComposition;
+        if (comp == null) return;
         var layer = new ShapeLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Shape Layer");
-        _commandHistory.Execute(new AddLayerCommand(comp, layer));
-        comp.AddLayer(layer);
-        Composition.RefreshLayers();
+        AddLayerInternal(comp, layer);
     }
 
     private void OnAddSolidLayer()
     {
         var comp = Composition.ActiveComposition;
-        var layer = new SolidLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Solid Layer");
-        _commandHistory.Execute(new AddLayerCommand(comp, layer));
-        comp.AddLayer(layer);
-        Composition.RefreshLayers();
+        if (comp == null) return;
+        var layer = new SolidLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Solid Layer")
+        {
+            Width = comp.Width,
+            Height = comp.Height,
+        };
+        AddLayerInternal(comp, layer);
     }
 
     private void OnAddNullLayer()
     {
         var comp = Composition.ActiveComposition;
+        if (comp == null) return;
         var layer = new NullLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Null Layer");
-        _commandHistory.Execute(new AddLayerCommand(comp, layer));
-        comp.AddLayer(layer);
-        Composition.RefreshLayers();
+        AddLayerInternal(comp, layer);
     }
 
     private void OnAddAdjustmentLayer()
     {
         var comp = Composition.ActiveComposition;
+        if (comp == null) return;
         var layer = new AdjustmentLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Adjustment Layer");
+        AddLayerInternal(comp, layer);
+    }
+
+    /// <summary>レイヤーを Undo 履歴経由で追加し、画面中央付近へ配置して選択する。</summary>
+    private void AddLayerInternal(Composition comp, Layer layer)
+    {
+        layer.EndTime = comp.Duration < layer.EndTime ? comp.Duration : layer.EndTime;
+        layer.Transform.Position = ComputeNewLayerPosition(comp, layer);
+
         _commandHistory.Execute(new AddLayerCommand(comp, layer));
-        comp.AddLayer(layer);
-        Composition.RefreshLayers();
+        RefreshAfterModelChange(layer);
+    }
+
+    /// <summary>新規レイヤーの内容がコンポジション中央に来るような位置を求める。</summary>
+    private static Vector2 ComputeNewLayerPosition(Composition comp, Layer layer)
+    {
+        var bounds = CompositionViewModel.GetLocalBounds(layer);
+        var contentWidth = (float)(bounds.Width > 0 ? bounds.Width : comp.Width);
+        var contentHeight = (float)(bounds.Height > 0 ? bounds.Height : comp.Height);
+        return new Vector2(
+            System.MathF.Max(0, (comp.Width - contentWidth) / 2f),
+            System.MathF.Max(0, (comp.Height - contentHeight) / 2f));
     }
 
     private void OnRemoveSelectedLayer()
     {
         var comp = Composition.ActiveComposition;
         var selected = Composition.SelectedLayer;
-        if (selected == null) return;
+        if (comp == null || selected == null) return;
         var index = comp.Layers.IndexOf(selected.Model);
         _commandHistory.Execute(new RemoveLayerCommand(comp, selected.Model, index));
-        comp.RemoveLayer(selected.Model.Id);
+        RefreshAfterModelChange();
+    }
+
+    // ---- モデル変更後の UI 再同期 ----
+
+    /// <summary>
+    /// レイヤー一覧などのモデル変更を全パネルへ反映し直す。
+    /// 選択は <paramref name="select"/> (null なら現在の選択) を Model 側で突き合わせて保持する。
+    /// </summary>
+    private void RefreshAfterModelChange(Layer? select = null)
+    {
+        var previous = select ?? Composition.SelectedLayer?.Model;
+
         Composition.RefreshLayers();
-        if (Composition.SelectedLayer?.Model.Id == selected.Model.Id) Inspector.SelectedLayer = null;
+
+        if (previous != null)
+        {
+            var vm = Composition.Layers.FirstOrDefault(l => l.Model == previous);
+            Composition.SelectedLayer = vm;
+        }
+
+        // Composition.SelectedLayer の変更ハンドラが Timeline / GraphEditor を更新する。
+        // Inspector は Composition 側の変更を購読していないのでここで同期する。
+        Inspector.SelectedLayer = Composition.SelectedLayer;
+
+        Timeline.RefreshLayers();
+        Inspector.RefreshKeyStates();
+        GraphEditor.RefreshDisplay();
+        RequestPreview(Timeline.CurrentTimeSeconds);
     }
 
     // ---- キーフレーム操作 ----
+
+    /// <summary>インスペクターでの編集確定。カーブがあるプロパティは再生ヘッド位置のキーを更新する。</summary>
+    private void OnInspectorPropertyCommitted(object? sender, PropertyEditEventArgs e)
+    {
+        var layerVm = Composition.SelectedLayer;
+        if (layerVm == null || layerVm.Model.IsLocked) return;
+        if (!AnimatedProperties.IsSupported(e.PropertyPath)) return;
+
+        var time = Time.FromSeconds(Timeline.CurrentTimeSeconds);
+        _commandHistory.Execute(AnimatedPropertyCommand.Create(layerVm.Model, e.PropertyPath, e.Before, e.NewValue, time));
+        RefreshAfterModelChange(layerVm.Model);
+    }
+
+    /// <summary>ビューアでのドラッグ移動確定 (X/Y を 1 ステップの Undo としてまとめる)。</summary>
+    private void OnLayerVisualCommitted(object? sender, LayerVisualChangeEventArgs e)
+    {
+        if (e.Layer.IsLocked) return;
+
+        var moveX = AnimatedPropertyCommand.Create(e.Layer, "Transform.Position.X", e.BeforeX, e.NewPosition.X, e.Time, "レイヤーを移動");
+        var moveY = AnimatedPropertyCommand.Create(e.Layer, "Transform.Position.Y", e.BeforeY, e.NewPosition.Y, e.Time, "レイヤーを移動");
+        _commandHistory.Execute(new BatchCommand("レイヤーを移動", moveX, moveY));
+        RefreshAfterModelChange(e.Layer);
+    }
+
+    /// <summary>エフェクトパネルからの追加/削除/有効トグル。</summary>
+    private void OnEffectChangeRequested(object? sender, EffectChangeEventArgs e)
+    {
+        var layerVm = Composition.SelectedLayer;
+        if (layerVm == null) return;
+        var layer = layerVm.Model;
+
+        switch (e.Kind)
+        {
+            case EffectChangeKind.Add:
+            {
+                var effect = EffectRegistry.Create(e.EffectType, "fx_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), e.EffectType.ToString());
+                _commandHistory.Execute(new PropertyChangeCommand(
+                    $"エフェクトを追加: {effect.Name}",
+                    () => layer.Effects.Add(effect),
+                    () => layer.Effects.Remove(effect)));
+                break;
+            }
+            case EffectChangeKind.Remove:
+            {
+                var effectForRemove = e.Effect;
+                _commandHistory.Execute(new PropertyChangeCommand(
+                    $"エフェクトを削除: {effectForRemove.Name}",
+                    () => layer.Effects.Remove(effectForRemove),
+                    () => layer.Effects.Add(effectForRemove)));
+                break;
+            }
+            case EffectChangeKind.SetEnabled:
+            {
+                var effectForToggle = e.Effect;
+                var newEnabled = effectForToggle.Enabled;
+                var oldEnabled = e.OldEnabled;
+                if (newEnabled == oldEnabled) return;
+                _commandHistory.Execute(new PropertyChangeCommand(
+                    $"エフェクトを{(newEnabled ? "有効" : "無効")}化: {effectForToggle.Name}",
+                    () => effectForToggle.Enabled = newEnabled,
+                    () => effectForToggle.Enabled = oldEnabled));
+                break;
+            }
+        }
+
+        RefreshAfterModelChange();
+    }
 
     private void OnToggleKeyframe(string propertyPath)
     {
@@ -368,7 +492,7 @@ public partial class MainViewModel : ObservableObject
             // 既にカーブがある場合は現在のアニメーション値、無い場合は静的な値をキーにする。
             var value = curve.Keys.Count > 0
                 ? curve.Evaluate(time)
-                : GetAnimatedPropertyValue(layer, propertyPath);
+                : AnimatedProperties.GetStatic(layer, propertyPath);
             _commandHistory.Execute(KeyframeCommand.Add(curve, new Keyframe(time, value, Interpolation.Linear)));
         }
 
@@ -385,19 +509,6 @@ public partial class MainViewModel : ObservableObject
         animation.SetCurve(propertyPath, curve);
         return curve;
     }
-
-    private static float GetAnimatedPropertyValue(Layer layer, string propertyPath) => propertyPath switch
-    {
-        "Transform.Position.X" => layer.Transform.Position.X,
-        "Transform.Position.Y" => layer.Transform.Position.Y,
-        "Transform.Scale.X" => layer.Transform.Scale.X,
-        "Transform.Scale.Y" => layer.Transform.Scale.Y,
-        "Transform.RotationDegrees" => layer.Transform.RotationDegrees,
-        "Transform.AnchorPoint.X" => layer.Transform.AnchorPoint.X,
-        "Transform.AnchorPoint.Y" => layer.Transform.AnchorPoint.Y,
-        "Transform.Opacity" => layer.Transform.Opacity,
-        _ => 0f,
-    };
 
     private void ApplyKeyframeChange(KeyframeChangeEventArgs e)
     {
@@ -439,7 +550,7 @@ public partial class MainViewModel : ObservableObject
         if (splitTime <= selected.Model.StartTime || splitTime >= selected.Model.EndTime) return;
 
         _commandHistory.Execute(new SplitLayerCommand(comp, selected.Model, splitTime));
-        Composition.RefreshLayers();
+        RefreshAfterModelChange();
     }
 
     private void OnDuplicateSelectedLayer()
@@ -450,10 +561,33 @@ public partial class MainViewModel : ObservableObject
 
         var command = new DuplicateLayerCommand(comp, selected.Model);
         _commandHistory.Execute(command);
-        Composition.RefreshLayers();
+        RefreshAfterModelChange(command.Clone);
+    }
 
-        var cloneVm = Composition.Layers.FirstOrDefault(l => l.Model == command.Clone);
-        if (cloneVm != null) Composition.SelectedLayer = cloneVm;
+    private void OnBringSelectedLayerForward()
+    {
+        var comp = Composition.ActiveComposition;
+        var selected = Composition.SelectedLayer?.Model;
+        if (comp == null || selected == null) return;
+
+        var index = comp.Layers.IndexOf(selected);
+        if (index < 0 || index >= comp.Layers.Count - 1) return;
+
+        _commandHistory.Execute(new MoveLayerCommand(comp, selected.Id, index + 1));
+        RefreshAfterModelChange();
+    }
+
+    private void OnSendSelectedLayerBackward()
+    {
+        var comp = Composition.ActiveComposition;
+        var selected = Composition.SelectedLayer?.Model;
+        if (comp == null || selected == null) return;
+
+        var index = comp.Layers.IndexOf(selected);
+        if (index <= 0) return;
+
+        _commandHistory.Execute(new MoveLayerCommand(comp, selected.Id, index - 1));
+        RefreshAfterModelChange();
     }
 
     private void OnPlay() => Timeline.Play();
@@ -464,9 +598,9 @@ public partial class MainViewModel : ObservableObject
     private void OnUndo()
     {
         _commandHistory.Undo();
-        // コマンドの実行可能状態を更新（簡易版）
         ((RelayCommand)UndoCommand).NotifyCanExecuteChanged();
         ((RelayCommand)RedoCommand).NotifyCanExecuteChanged();
+        RefreshAfterModelChange();
     }
 
     private void OnRedo()
@@ -474,6 +608,7 @@ public partial class MainViewModel : ObservableObject
         _commandHistory.Redo();
         ((RelayCommand)UndoCommand).NotifyCanExecuteChanged();
         ((RelayCommand)RedoCommand).NotifyCanExecuteChanged();
+        RefreshAfterModelChange();
     }
 
     /// <summary>コンポジションのメディアキャッシュと音声波形を初期化する。</summary>
@@ -741,10 +876,10 @@ public partial class MainViewModel : ObservableObject
                 Media = media,
                 EndTime = Time.FromSeconds(5)
             };
+            layer.Transform.Position = ComputeNewLayerPosition(comp, layer);
 
             _commandHistory.Execute(new AddLayerCommand(comp, layer));
-            comp.AddLayer(layer);
-            Composition.RefreshLayers();
+            RefreshAfterModelChange(layer);
 
             System.Diagnostics.Debug.WriteLine($"画像インポート: {filePath} ({bitmap.Width}x{bitmap.Height})");
         }

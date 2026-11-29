@@ -156,3 +156,28 @@ public sealed class PropertyChangeCommand : IUndoCommand
 
     public void Unexecute() => _unexecute();
 }
+
+/// <summary>複数のコマンドを 1 ステップとしてまとめて実行/取り消すコマンド。</summary>
+public sealed class BatchCommand : IUndoCommand
+{
+    private readonly IReadOnlyList<IUndoCommand> _commands;
+    private readonly string _name;
+
+    public BatchCommand(string name, params IEnumerable<IUndoCommand> commands)
+    {
+        _name = name;
+        _commands = commands.ToArray();
+    }
+
+    public string Name => _name;
+
+    public void Execute()
+    {
+        foreach (var command in _commands) command.Execute();
+    }
+
+    public void Unexecute()
+    {
+        for (var i = _commands.Count - 1; i >= 0; i--) _commands[i].Unexecute();
+    }
+}

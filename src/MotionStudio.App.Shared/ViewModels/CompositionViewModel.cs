@@ -9,6 +9,8 @@ using MotionStudio.Core;
 using MotionStudio.Core.Layers;
 using MotionStudio.Core.Animation;
 using MotionStudio.Core.Effects;
+using MotionStudio.Core.Media;
+using MotionStudio.Core.Undo;
 using MotionStudio.Rendering.Rendering;
 using SkiaSharp;
 using System;
@@ -30,8 +32,18 @@ public partial class CompositionViewModel : ObservableObject
     [ObservableProperty]
     private LayerViewModel? _selectedLayer;
 
+    /// <summary>レイヤーが選択されているか (エフェクトパネルのガイド表示用)。</summary>
+    public bool HasSelectedLayer => SelectedLayer != null;
+
+    partial void OnSelectedLayerChanged(LayerViewModel? value)
+        => OnPropertyChanged(nameof(HasSelectedLayer));
+
     [ObservableProperty]
     private WriteableBitmap? _previewFrame;
+
+    /// <summary>再生ヘッドの現在時刻 (ビューアでのキーフレーム追加/ヒットテストに使う)。</summary>
+    [ObservableProperty]
+    private double _playheadSeconds;
 
     /// <summary>プレビューの描画に使うレンダラー。</summary>
     public CompositionRenderer? PreviewRenderer { get; set; }
@@ -93,7 +105,90 @@ public partial class CompositionViewModel : ObservableObject
     private void OnLayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
         => InvalidatePreview();
 
-    private void InvalidatePreview() => PreviewInvalidated?.Invoke(this, EventArgs.Empty);
+    /// <summary>プレビューの再描画を要求する。</summary>
+    public void InvalidatePreview() => PreviewInvalidated?.Invoke(this, EventArgs.Empty);
+
+    public CompositionViewModel()
+    {
+        AddEffectCommand = new RelayCommand<string>(RequestAddEffect);
+    }
+
+    public IRelayCommand<string> AddEffectCommand { get; }
+
+    // ---- エフェクト操作 (Undo 履歴は MainViewModel 側で管理) ----
+
+    /// <summary>エフェクトの追加/削除/有効トグルを Undo 履歴へ積んでほしい (MainViewModel が処理する)。</summary>
+    public event EventHandler<EffectChangeEventArgs>? EffectChangeRequested;
+
+    /// <summary>ビューアでのドラッグ移動が確定した (Undo 対象)。</summary>
+    public event EventHandler<LayerVisualChangeEventArgs>? LayerVisualCommitted;
+
+    /// <summary>ビューアからドラッグ移動の確定を通知する (MainViewModel が Undo 履歴へ積む)。</summary>
+    public void CommitLayerVisual(Layer layer, AnimatedPropertySnapshot beforeX, AnimatedPropertySnapshot beforeY,
+        Vector2 newPosition, Time time)
+        => LayerVisualCommitted?.Invoke(this, new LayerVisualChangeEventArgs(layer, beforeX, beforeY, newPosition, time));
+
+    public void RequestAddEffect(string? effectTypeName)
+    {
+        if (SelectedLayer == null) return;
+        if (!Enum.TryParse<EffectType>(effectTypeName, out var type)) return;
+        EffectChangeRequested?.Invoke(this, EffectChangeEventArgs.Add(type));
+    }
+
+    public void SetEffectEnabled(EffectViewModel effectVm, bool enabled)
+    {
+        if (effectVm.Enabled == enabled) return;
+        var oldEnabled = effectVm.Enabled;
+        effectVm.Enabled = enabled;
+        OnPropertyChanged(nameof(SelectedLayer));
+        EffectChangeRequested?.Invoke(this, EffectChangeEventArgs.SetEnabled(effectVm.Model, oldEnabled));
+    }
+
+    public void RequestRemoveEffect(EffectViewModel effectVm)
+    {
+        if (SelectedLayer == null) return;
+        EffectChangeRequested?.Invoke(this, EffectChangeEventArgs.Remove(effectVm.Model));
+    }
+
+    // ---- ビューアでのレイヤー選択/移動 ----
+
+    /// <summary>コンポジション座標で最も手前のレイヤーを探す (ビューアのクリック選択用)。</summary>
+    public LayerViewModel? FindLayerAt(double compX, double compY)
+    {
+        if (_model == null) return null;
+        var point = new Vector2((float)compX, (float)compY);
+
+        // 手前 (インデックスが大きい) 側から当たり判定する。
+        for (var i = _model.Layers.Count - 1; i >= 0; i--)
+        {
+            var layer = _model.Layers[i];
+            if (!layer.Enabled) continue;
+            var bounds = GetLocalBounds(layer);
+            if (bounds.Width <= 0 || bounds.Height <= 0) continue;
+            if (!layer.Transform.GetMatrix().TryInvert(out var inverse)) continue;
+
+            var local = inverse.Transform(point);
+            if (local.X >= bounds.X && local.X <= bounds.X + bounds.Width &&
+                local.Y >= bounds.Y && local.Y <= bounds.Y + bounds.Height)
+            {
+                return Layers.FirstOrDefault(vm => vm.Model == layer);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>レイヤーコンテンツのローカル座標系での描画範囲。可視コンテンツを持たないレイヤーは負サイズ。</summary>
+    public static Avalonia.Rect GetLocalBounds(Layer layer) => layer switch
+    {
+        ShapeLayer s => new Avalonia.Rect(0, 0, s.SizeX, s.SizeY),
+        SolidLayer s => new Avalonia.Rect(0, 0, s.Width, s.Height),
+        TextLayer t => new Avalonia.Rect(0, 0, Math.Max(t.Content.Length, 1) * t.FontSize * 0.62f, t.FontSize * 1.25f),
+        ImageLayer { Media: ImageMediaSource img } => new Avalonia.Rect(0, 0, img.PixelWidth, img.PixelHeight),
+        ImageLayer => new Avalonia.Rect(0, 0, 100, 100), // メディア未解決時のプレースホルダー
+        VideoLayer { Media: VideoMediaSource video } => new Avalonia.Rect(0, 0, video.PixelWidth, video.PixelHeight),
+        VideoLayer => new Avalonia.Rect(0, 0, 100, 100),
+        _ => new Avalonia.Rect(0, 0, -1, -1), // Null / Audio / Adjustment / Composition など
+    };
 
     /// <summary>
     /// 指定時刻のコンポジションを Skia で描画し、プレビュー用ビットマップを更新する。
@@ -138,11 +233,6 @@ public partial class CompositionViewModel : ObservableObject
     public Composition ActiveComposition => _model!;
 
     public IRelayCommand AddLayerCommand { get; } = null!;
-
-    partial void OnSelectedLayerChanged(LayerViewModel? value)
-    {
-        // 選択変更は親(MainViewModel)経由でInspectorへ伝播する想定
-    }
 }
 
 /// <summary>レイヤーを編集するViewModel。共通属性とトランスフォームを公開。</summary>
@@ -171,6 +261,9 @@ public partial class LayerViewModel : ObservableObject
         ScaleYCurve = model.Animation.Curves.GetValueOrDefault("Transform.Scale.Y", new AnimationCurve());
         RotationCurve = model.Animation.Curves.GetValueOrDefault("Transform.RotationDegrees", new AnimationCurve());
         OpacityCurve = model.Animation.Curves.GetValueOrDefault("Transform.Opacity", new AnimationCurve());
+
+        foreach (var effect in model.Effects)
+            Effects.Add(new EffectViewModel(effect));
     }
 
     public string Id => Model.Id;
@@ -246,7 +339,31 @@ public partial class LayerViewModel : ObservableObject
     // エフェクト一覧
     public ObservableCollection<EffectViewModel> Effects { get; } = new();
 
-    public void AddEffect(Effect effect) => Model.Effects.Add(effect);
+    public void AddEffect(Effect effect)
+    {
+        Model.Effects.Add(effect);
+        Effects.Add(new EffectViewModel(effect));
+    }
+
+    public void RemoveEffect(Effect effect)
+    {
+        Model.Effects.Remove(effect);
+        var vm = Effects.FirstOrDefault(e => e.Model == effect);
+        if (vm != null) Effects.Remove(vm);
+    }
+
+    /// <summary>ドラッグ等でモデルを直接書き換えた後にインスペクター表示を同期する。</summary>
+    public void RefreshTransformValues()
+    {
+        OnPropertyChanged(nameof(PositionX));
+        OnPropertyChanged(nameof(PositionY));
+        OnPropertyChanged(nameof(ScaleX));
+        OnPropertyChanged(nameof(ScaleY));
+        OnPropertyChanged(nameof(Rotation));
+        OnPropertyChanged(nameof(AnchorX));
+        OnPropertyChanged(nameof(AnchorY));
+        OnPropertyChanged(nameof(Opacity));
+    }
 }
 
 public sealed class EffectViewModel
@@ -259,4 +376,53 @@ public sealed class EffectViewModel
         get => Model.Enabled;
         set => Model.Enabled = value;
     }
+}
+
+/// <summary>エフェクト操作の種類。</summary>
+public enum EffectChangeKind { Add, Remove, SetEnabled }
+
+/// <summary>エフェクトパネルからの変更要求。</summary>
+public sealed class EffectChangeEventArgs : EventArgs
+{
+    private EffectChangeEventArgs(EffectChangeKind kind, EffectType effectType, Effect effect, bool oldEnabled)
+    {
+        Kind = kind;
+        EffectType = effectType;
+        Effect = effect;
+        OldEnabled = oldEnabled;
+    }
+
+    public static EffectChangeEventArgs Add(EffectType type) => new(EffectChangeKind.Add, type, null!, false);
+    public static EffectChangeEventArgs Remove(Effect effect) => new(EffectChangeKind.Remove, effect.Type, effect, false);
+    public static EffectChangeEventArgs SetEnabled(Effect effect, bool oldEnabled) => new(EffectChangeKind.SetEnabled, effect.Type, effect, oldEnabled);
+
+    public EffectChangeKind Kind { get; }
+    public EffectType EffectType { get; }
+
+    /// <summary>Remove/SetEnabled の対象エフェクト。</summary>
+    public Effect Effect { get; }
+
+    /// <summary>SetEnabled の変更前状態。</summary>
+    public bool OldEnabled { get; }
+}
+
+/// <summary>ビューアでのドラッグ移動確定。変更前スナップショットを含む (Undo 用)。</summary>
+public sealed class LayerVisualChangeEventArgs : EventArgs
+{
+    public LayerVisualChangeEventArgs(Layer layer,
+        AnimatedPropertySnapshot beforeX, AnimatedPropertySnapshot beforeY,
+        Vector2 newPosition, Time time)
+    {
+        Layer = layer;
+        BeforeX = beforeX;
+        BeforeY = beforeY;
+        NewPosition = newPosition;
+        Time = time;
+    }
+
+    public Layer Layer { get; }
+    public AnimatedPropertySnapshot BeforeX { get; }
+    public AnimatedPropertySnapshot BeforeY { get; }
+    public Vector2 NewPosition { get; }
+    public Time Time { get; }
 }

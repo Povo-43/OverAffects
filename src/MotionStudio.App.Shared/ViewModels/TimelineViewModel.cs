@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using MotionStudio.Core;
 using MotionStudio.Core.Layers;
 using MotionStudio.Core.Timeline;
+using MotionStudio.Core.Undo;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -366,6 +367,21 @@ public sealed class LayerTimelineChangeEventArgs : EventArgs
     public Time NewEnd { get; }
 }
 
+/// <summary>インスペクターでのプロパティ編集確定。変更前スナップショットを含む (Undo 用)。</summary>
+public sealed class PropertyEditEventArgs : EventArgs
+{
+    public PropertyEditEventArgs(string propertyPath, AnimatedPropertySnapshot before, float newValue)
+    {
+        PropertyPath = propertyPath;
+        Before = before;
+        NewValue = newValue;
+    }
+
+    public string PropertyPath { get; }
+    public AnimatedPropertySnapshot Before { get; }
+    public float NewValue { get; }
+}
+
 /// <summary>インスペクターのViewModel。</summary>
 public partial class InspectorViewModel : ObservableObject
 {
@@ -420,6 +436,36 @@ public partial class InspectorViewModel : ObservableObject
         if (string.IsNullOrEmpty(propertyPath)) return;
         ToggleKeyframeRequested?.Invoke(this, propertyPath);
     }
+
+    // ---- プロパティ編集の確定 (Undo 履歴は MainViewModel 側で管理) ----
+
+    private readonly Dictionary<string, AnimatedPropertySnapshot> _pendingPropertyEdits = new();
+
+    /// <summary>プロパティ編集の確定を MainViewModel へ依頼する。</summary>
+    public event EventHandler<PropertyEditEventArgs>? PropertyEditCommitted;
+
+    /// <summary>編集開始 (フォーカス取得) 時のスナップショットを保存する。</summary>
+    public void BeginPropertyEdit(string propertyPath, Time playhead)
+    {
+        if (SelectedLayer == null) return;
+        _pendingPropertyEdits[propertyPath] = AnimatedPropertySnapshot.Capture(SelectedLayer.Model, propertyPath, playhead);
+    }
+
+    /// <summary>編集を確定する。値が変わっていれば MainViewModel へ要求を上げる。</summary>
+    public void CommitPropertyEdit(string propertyPath, float newValue, Time playhead)
+    {
+        if (SelectedLayer == null) return;
+
+        if (!_pendingPropertyEdits.Remove(propertyPath, out var before))
+            before = AnimatedPropertySnapshot.Capture(SelectedLayer.Model, propertyPath, playhead);
+
+        if (MathF.Abs(before.StaticValue - newValue) < 1e-5f) return;
+        PropertyEditCommitted?.Invoke(this, new PropertyEditEventArgs(propertyPath, before, newValue));
+    }
+
+    /// <summary>編集を取り消した (値未変更のままフォーカスが外れた等) 場合の後始末。</summary>
+    public void CancelPropertyEdit(string propertyPath)
+        => _pendingPropertyEdits.Remove(propertyPath);
 
     private bool HasKey(string propertyPath)
     {

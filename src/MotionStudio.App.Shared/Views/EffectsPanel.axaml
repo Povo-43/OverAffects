@@ -4,8 +4,8 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
              mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="400"
-             x:Class="MotionStudio.App.Views.EffectsPanel"
-             x:DataType="vm:CompositionViewModel">
+             x:DataType="vm:CompositionViewModel"
+             x:Class="MotionStudio.App.Views.EffectsPanel">
 
     <UserControl.Styles>
         <Style Selector="TextBlock.effects-title">
@@ -19,8 +19,17 @@
             <Setter Property="Margin" Value="8,8,8,2" />
         </Style>
         <Style Selector="Button.add-effect-button">
-            <Setter Property="Margin" Value="8,4" />
+            <Setter Property="Margin" Value="8,2" />
             <Setter Property="Padding" Value="6,2" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="Button.remove-effect-button">
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
         </Style>
     </UserControl.Styles>
 
@@ -28,22 +37,46 @@
         <StackPanel Margin="4" Spacing="4">
             <TextBlock Classes="effects-title" Text="エフェクト" />
 
-            <TextBlock Classes="effects-label" Text="利用可能エフェクト" />
-            <StackPanel Orientation="Vertical" Spacing="4" Margin="8,0,8,0">
-                <Button Classes="add-effect-button" Content="ぼかし (Gaussian Blur)" />
-                <Button Classes="add-effect-button" Content="グロー (Glow)" />
-                <Button Classes="add-effect-button" Content="ドロップシャドウ" />
-                <Button Classes="add-effect-button" Content="色補正" />
-                <Button Classes="add-effect-button" Content="明るさ/コントラスト" />
-                <Button Classes="add-effect-button" Content="彩度" />
-                <Button Classes="add-effect-button" Content="ノイズ" />
-                <Button Classes="add-effect-button" Content="変位マップ" />
+            <TextBlock Classes="effects-label" Text="選択レイヤーに追加" />
+            <StackPanel Orientation="Vertical" Spacing="2">
+                <Button Classes="add-effect-button" Content="ぼかし (Gaussian Blur)"
+                        Command="{Binding AddEffectCommand}" CommandParameter="GaussianBlur" />
+                <Button Classes="add-effect-button" Content="グロー (Glow)"
+                        Command="{Binding AddEffectCommand}" CommandParameter="Glow" />
+                <Button Classes="add-effect-button" Content="ドロップシャドウ"
+                        Command="{Binding AddEffectCommand}" CommandParameter="DropShadow" />
+                <Button Classes="add-effect-button" Content="色補正"
+                        Command="{Binding AddEffectCommand}" CommandParameter="ColorCorrection" />
+                <Button Classes="add-effect-button" Content="明るさ/コントラスト"
+                        Command="{Binding AddEffectCommand}" CommandParameter="BrightnessContrast" />
+                <Button Classes="add-effect-button" Content="彩度"
+                        Command="{Binding AddEffectCommand}" CommandParameter="Saturation" />
+                <Button Classes="add-effect-button" Content="ノイズ"
+                        Command="{Binding AddEffectCommand}" CommandParameter="Noise" />
+                <Button Classes="add-effect-button" Content="変位マップ"
+                        Command="{Binding AddEffectCommand}" CommandParameter="Displacement" />
             </StackPanel>
 
-            <TextBlock Classes="effects-label" Text="レイヤー別エフェクト" Margin="0,16,0,0" />
-            <TextBlock Text="{Binding ActiveComposition.Layers.Count, StringFormat='レイヤー数 {0}'}" Foreground="{StaticResource TextSecondary}" Margin="8,2" />
-            <TextBlock Text="エフェクトの追加・有効/無効はレイヤー選択時にインスペクターから行います。"
-                       Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Classes="effects-label" Text="選択レイヤーのエフェクト" Margin="0,12,0,0" />
+            <ItemsControl ItemsSource="{Binding SelectedLayer.Effects}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EffectViewModel">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,1">
+                            <Button Classes="remove-effect-button" Grid.Column="0" Content="✕"
+                                    Click="OnRemoveEffect" ToolTip.Tip="エフェクトを削除" />
+                            <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                       Foreground="{StaticResource TextPrimary}" FontSize="11"
+                                       VerticalAlignment="Center" />
+                            <CheckBox Grid.Column="2" IsChecked="{Binding Enabled}"
+                                      IsCheckedChanged="OnEffectEnabledChanged"
+                                      ToolTip.Tip="エフェクトの有効/無効" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="レイヤーを選択してエフェクトを追加します。"
+                       Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11"
+                       IsVisible="{Binding !HasSelectedLayer}" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

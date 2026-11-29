@@ -36,7 +36,13 @@
         <Border Grid.Row="1" Background="#101010" BorderBrush="#333333" BorderThickness="1">
             <Viewbox Stretch="Uniform" Margin="16">
                 <Border BorderBrush="#3A3A3A" BorderThickness="1" Background="Black">
-                    <Image Source="{Binding PreviewFrame}" Stretch="None" />
+                    <Image x:Name="PreviewImage"
+                           Source="{Binding PreviewFrame}" Stretch="None"
+                           PointerPressed="OnPreviewPointerPressed"
+                           PointerMoved="OnPreviewPointerMoved"
+                           PointerReleased="OnPreviewPointerReleased"
+                           PointerCaptureLost="OnPreviewPointerCaptureLost"
+                           Cursor="Hand" />
                 </Border>
             </Viewbox>
         </Border>

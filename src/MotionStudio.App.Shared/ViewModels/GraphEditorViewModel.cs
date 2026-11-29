@@ -117,9 +117,10 @@ public partial class GraphEditorViewModel : ObservableObject
     private void OnRemoveKeyframe(KeyframeViewModel? keyframe)
     {
         if (keyframe == null || SelectedCurve == null) return;
-        var key = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == keyframe.Time);
-        if (!key.Equals(default(Keyframe)))
-            KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.Remove(SelectedCurve.PropertyPath, key));
+        // Keyframe は値型のため default との比較ではなく時刻一致で探す。
+        if (!SelectedCurve.Curve.Keys.Any(k => k.Time == keyframe.Time)) return;
+        var key = SelectedCurve.Curve.Keys.First(k => k.Time == keyframe.Time);
+        KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.Remove(SelectedCurve.PropertyPath, key));
     }
 
     private void OnRemoveSelectedKeyframe()
@@ -129,8 +130,8 @@ public partial class GraphEditorViewModel : ObservableObject
     {
         if (args == null || SelectedCurve == null) return;
 
-        var oldKey = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == args.OldTime);
-        if (oldKey.Equals(default(Keyframe))) return;
+        if (!SelectedCurve.Curve.Keys.Any(k => k.Time == args.OldTime)) return;
+        var oldKey = SelectedCurve.Curve.Keys.First(k => k.Time == args.OldTime);
         KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.Move(
             SelectedCurve.PropertyPath, oldKey, new Keyframe(args.NewTime, args.Value, oldKey.Interpolation)));
     }
@@ -140,8 +141,9 @@ public partial class GraphEditorViewModel : ObservableObject
         if (SelectedCurve == null || SelectedCurve.SelectedKeyframe == null) return;
         if (!Enum.TryParse<Interpolation>(interpolationName, true, out var interp)) return;
 
-        var oldKey = SelectedCurve.Curve.Keys.FirstOrDefault(k => k.Time == SelectedCurve.SelectedKeyframe.Time);
-        if (oldKey.Equals(default(Keyframe))) return;
+        var targetTime = SelectedCurve.SelectedKeyframe.Time;
+        if (!SelectedCurve.Curve.Keys.Any(k => k.Time == targetTime)) return;
+        var oldKey = SelectedCurve.Curve.Keys.First(k => k.Time == targetTime);
         if (oldKey.Interpolation == interp) return;
 
         KeyframeChangeRequested?.Invoke(this, KeyframeChangeEventArgs.ChangeInterpolation(
