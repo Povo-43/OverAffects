@@ -105,6 +105,7 @@ jobs:
           chmod 755 deb/usr/local/bin/MotionStudio.App
           dpkg-deb --build deb deb/OverAffects_${DEB_VERSION}_amd64.deb
           ls -la deb/OverAffects_${DEB_VERSION}_amd64.deb
+          file deb/OverAffects_${DEB_VERSION}_amd64.deb
 
       - name: Upload Debian package
         uses: softprops/action-gh-release@v1
