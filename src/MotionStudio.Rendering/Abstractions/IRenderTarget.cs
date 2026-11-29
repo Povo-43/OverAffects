@@ -1,6 +1,7 @@
 namespace MotionStudio.Rendering.Abstractions;
 
 using SkiaSharp;
+using System;
 
 /// <summary>レンダリング出力先の抽象。 SkiaSharp の描画リソースを保持する。</summary>
 public interface IRenderTarget : IDisposable
@@ -19,4 +20,7 @@ public interface IRenderTarget : IDisposable
 
     /// <summary>このターゲットに紐づく Skia キャンバス。</summary>
     SKCanvas? Canvas { get; }
+
+    /// <summary>ネイティブ GPU ハンドル（プラットフォーム固有）。</summary>
+    IntPtr NativeHandle { get; }
 }

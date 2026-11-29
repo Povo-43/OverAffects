@@ -3,6 +3,7 @@ namespace MotionStudio.Rendering.Rendering;
 using MotionStudio.Rendering.Abstractions;
 
 using SkiaSharp;
+using System;
 
 /// <summary>フレームバッファの抽象。幅・高さとピクセルデータを保持する。</summary>
 public sealed class FrameBuffer : IRenderTarget
@@ -20,6 +21,9 @@ public sealed class FrameBuffer : IRenderTarget
 
     /// <summary>このバッファに紐づく Skia 画像。</summary>
     public SKImage? Image { get; private set; }
+
+    /// <summary>ネイティブ GPU ハンドル（CPU ベースバッファでは常に Zero）。</summary>
+    public IntPtr NativeHandle => IntPtr.Zero;
 
     /// <summary>このバッファに紐づく Skia 画面。</summary>
     public SKSurface? Surface { get; private set; }
