@@ -77,11 +77,11 @@ jobs:
       #   ANDROID_KEYSTORE_BASE64, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS
 
       - name: Install Android workload (APK ビルド用)
-        if: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ github.event_name == 'push' }}
         run: dotnet workload install android
 
       - name: Build Android APK (署名付き)
-        if: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ github.event_name == 'push' }}
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
           dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release -f net10.0-android -o publish/android --no-restore \
@@ -92,7 +92,7 @@ jobs:
         continue-on-error: true
 
       - name: Upload APK
-        if: ${{ always() && (github.event_name == 'push' && secrets.ANDROID_KEYSTORE_BASE64 != '' && success()) || failure() }}
+        if: ${{ always() && (github.event_name == 'push' && success()) || failure() }}
         uses: softprops/action-gh-release@v1
         with:
           files: publish/android/*.apk
