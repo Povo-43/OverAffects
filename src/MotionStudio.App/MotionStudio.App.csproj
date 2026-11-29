@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>MotionStudio.App</RootNamespace>
     <AssemblyName>MotionStudio.App</AssemblyName>
-    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64;linux-x64;android-x64;android-arm64</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
