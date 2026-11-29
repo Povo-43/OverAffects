@@ -35,6 +35,8 @@
     <AndroidResource Include="Resources/mipmap-xxhdpi/icon.png" />
     <AndroidResource Include="Resources/mipmap-xxxhdpi/icon.png" />
     <AndroidResource Include="Resources/values/styles.xml" />
+    <AndroidResource Include="Resources/values/strings.xml" />
+    <AndroidResource Include="Resources/layout/activity_main.xml" />
   </ItemGroup>
 
 </Project>
