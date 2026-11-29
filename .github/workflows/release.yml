@@ -91,7 +91,7 @@ jobs:
         run: |
           DEB_VERSION=${{ steps.set_tag.outputs.tag }}
           DEB_VERSION=${DEB_VERSION#v}
-          mkdir -p deb/usr/local/bin deb/DEBIAN
+          rm -rf deb && mkdir -p deb/usr/local/bin deb/DEBIAN
           cp -r publish/linux-x64/* deb/usr/local/bin/
           cat > deb/DEBIAN/control <<EOF
           Package: overaffects
@@ -103,14 +103,13 @@ jobs:
           Description: Cross-platform motion graphics editor (After Effects-like)
           EOF
           chmod 755 deb/usr/local/bin/MotionStudio.App
-          dpkg-deb --build deb deb/OverAffects_${DEB_VERSION}_amd64.deb
-          ls -la deb/OverAffects_${DEB_VERSION}_amd64.deb
-          file deb/OverAffects_${DEB_VERSION}_amd64.deb
+          dpkg-deb --build deb OverAffects_${DEB_VERSION}_amd64.deb
+          ls -la OverAffects_${DEB_VERSION}_amd64.deb
 
       - name: Upload Debian package
         uses: softprops/action-gh-release@v1
         with:
-          files: deb/OverAffects_${{ steps.set_tag.outputs.app_version }}_amd64.deb
+          files: OverAffects_${{ steps.set_tag.outputs.app_version }}_amd64.deb
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
