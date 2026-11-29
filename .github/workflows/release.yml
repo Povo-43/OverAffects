@@ -135,3 +135,24 @@ jobs:
           tag_name: ${{ steps.set_tag.outputs.tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - name: Build Android APK (signed)
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release -f net10.0-android -o publish/android --no-restore \
+            /p:AndroidKeyStore=true \
+            /p:AndroidSigningKeyStore="$PWD/release.keystore" \
+            /p:AndroidSigningKeyPassword="${{ secrets.ANDROID_KEY_PASSWORD }}" \
+            /p:AndroidSigningKeyAlias="${{ secrets.ANDROID_KEY_ALIAS }}"
+
+      - name: Upload APK
+        uses: softprops/action-gh-release@v1
+        with:
+          files: publish/android/*.apk
+          tag_name: ${{ steps.set_tag.outputs.tag }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+

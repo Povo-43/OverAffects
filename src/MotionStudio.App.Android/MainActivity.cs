@@ -1,13 +1,30 @@
+using Android.App;
+using Android.Content.PM;
+using Android.OS;
+using Avalonia;
+using Avalonia.Android;
+
 namespace MotionStudio.App.Android;
 
-[Activity(Label = "@string/app_name", MainLauncher = true)]
-public class MainActivity : Activity
+[Activity(
+    Label = "OverAffects",
+    Theme = "@style/MyTheme.NoActionBar",
+    Icon = "@mipmap/icon",
+    MainLauncher = true,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
+[IntentFilter(new[] { Intent.ActionMain }, Categories = new[] { Intent.CategoryLauncher })]
+public class MainActivity : AvaloniaMainActivity
 {
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+    }
 
-        // Set our view from the "main" layout resource
-        SetContentView(Resource.Layout.activity_main);
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+    {
+        return base.CustomizeAppBuilder(builder)
+            .UsePlatformDetect()
+            .WithInterFont()
+            .LogToTrace();
     }
 }
