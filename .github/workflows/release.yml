@@ -142,6 +142,7 @@ jobs:
       - name: Build Android APK (signed)
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          dotnet restore src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -f net10.0-android
           dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release -f net10.0-android -o publish/android --no-restore \
             /p:AndroidKeyStore=true \
             /p:AndroidSigningKeyStore="$PWD/release.keystore" \
