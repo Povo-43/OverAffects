@@ -36,17 +36,17 @@ jobs:
       - name: Publish Windows (x64)
         run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r win-x64 --self-contained false -o publish/win-x64 --no-restore
 
-      - name: Upload artifacts
+      - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: overaffects-build-${{ runner.os }}
+          name: overaffects-desktop-build
           path: |
             publish/linux-x64/**
             publish/win-x64/**
           retention-days: 7
 
-  windows-build:
-    runs-on: windows-latest
+  android-build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -55,18 +55,16 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Build (Release)
-        run: dotnet build MotionStudio.slnx -c Release
+      - name: Install Android workload
+        run: dotnet workload install android
 
-      - name: Run tests
-        run: dotnet test MotionStudio.slnx -c Release --no-build
+      - name: Restore Android project
+        run: dotnet restore src/MotionStudio.App.Android/MotionStudio.App.Android.csproj
 
-      - name: Publish Windows (x64)
-        run: dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -r win-x64 --self-contained false -o publish/win-x64
+      - name: Build unsigned Android APK
+        run: dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk -o publish/android
 
-      - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: overaffects-windows
-          path: publish/win-x64/**
-          retention-days: 7
+      - name: Verify APK output
+        run: |
+          test -n "$(find publish/android -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          ls -lh publish/android/*.apk
