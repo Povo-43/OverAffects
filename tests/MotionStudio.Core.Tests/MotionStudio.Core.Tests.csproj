@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/MotionStudio.Core/MotionStudio.Core.csproj" />
     <ProjectReference Include="../../src/MotionStudio.Rendering/MotionStudio.Rendering.csproj" />
+    <ProjectReference Include="../../src/MotionStudio.Storage/MotionStudio.Storage.csproj" />
   </ItemGroup>
 
 </Project>

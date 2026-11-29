@@ -33,6 +33,14 @@ public sealed class ConsoleStorageLogger : IStorageLogger
 
     private static void WriteLine(string level, string message, ConsoleColor color)
     {
+        // Console の色 API は Android / iOS / ブラウザでは
+        // PlatformNotSupportedException を投げる。色付けは対応プラットフォームだけに限定する。
+        if (!SupportsConsoleColor)
+        {
+            Console.WriteLine($"[{level}] {message}");
+            return;
+        }
+
         var previous = Console.ForegroundColor;
         Console.ForegroundColor = color;
         try
@@ -44,6 +52,11 @@ public sealed class ConsoleStorageLogger : IStorageLogger
             Console.ForegroundColor = previous;
         }
     }
+
+    private static bool SupportsConsoleColor =>
+        !OperatingSystem.IsAndroid() &&
+        !OperatingSystem.IsIOS() &&
+        !OperatingSystem.IsBrowser();
 }
 
 /// <summary>何もしないロガー実装 (テスト用など)。</summary>
