@@ -3,18 +3,12 @@
     package="com.companion.motionstudio.app.android">
 
     <application
+        android:name=".Application"
         android:label="OverAffects"
         android:icon="@mipmap/icon"
         android:roundIcon="@mipmap/icon"
         android:allowBackup="true"
-        android:supportsRtl="true">
-        <activity
-            android:name=".MainActivity"
-            android:label="OverAffects"
-            android:exported="true"
-            android:configChanges="orientation|screenSize|uiMode"
-            android:launchMode="singleTask">
-        </activity>
-    </application>
+        android:supportsRtl="true" />
+
     <uses-permission android:name="android.permission.INTERNET" />
 </manifest>
