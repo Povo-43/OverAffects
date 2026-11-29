@@ -101,6 +101,8 @@ public partial class MainViewModel : ObservableObject
 
         // プロパティ編集 / ビューア操作 / エフェクト操作 (すべて Undo 履歴へ積む)
         Inspector.PropertyEditCommitted += OnInspectorPropertyCommitted;
+        Inspector.NamedPropertyEditCommitted += OnNamedPropertyCommitted;
+        Inspector.ImageMediaReplaceRequested += OnImageMediaReplaceRequested;
         Composition.LayerVisualCommitted += OnLayerVisualCommitted;
         Composition.EffectChangeRequested += OnEffectChangeRequested;
         RequestPreview(0);
@@ -401,6 +403,57 @@ public partial class MainViewModel : ObservableObject
     }
 
     // ---- キーフレーム操作 ----
+
+    /// <summary>レイヤー種別ごとのプロパティ (テキスト内容/色/図形種別など) の変更確定。</summary>
+    private void OnNamedPropertyCommitted(object? sender, NamedPropertyEditEventArgs e)
+    {
+        var layerVm = Composition.SelectedLayer;
+        if (layerVm == null || layerVm.Model.IsLocked) return;
+
+        var layerVmForCommand = layerVm;
+        _commandHistory.Execute(new PropertyChangeCommand(
+            $"プロパティを変更: {e.PropertyKey}",
+            () => layerVmForCommand.ApplyNamedProperty(e.PropertyKey, e.NewValue),
+            () => layerVmForCommand.ApplyNamedProperty(e.PropertyKey, e.OldValue)));
+        RequestPreview(Timeline.CurrentTimeSeconds);
+    }
+
+    /// <summary>画像レイヤーの素材を差し替える (Undo で元の素材に戻る)。</summary>
+    private void OnImageMediaReplaceRequested(object? sender, string filePath)
+    {
+        var layerVm = Composition.SelectedLayer;
+        if (layerVm == null || layerVm.Model is not ImageLayer imageLayer || layerVm.Model.IsLocked) return;
+        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+
+        try
+        {
+            using var bitmap = SkiaSharp.SKBitmap.Decode(filePath);
+            if (bitmap == null) return;
+
+            var media = new ImageMediaSource(
+                id: "media_" + System.Guid.NewGuid().ToString("N").Substring(0, 8),
+                name: System.IO.Path.GetFileName(filePath),
+                filePath: filePath,
+                pixelWidth: bitmap.Width,
+                pixelHeight: bitmap.Height,
+                duration: Time.FromSeconds(5));
+            _project.AddMedia(media);
+
+            var oldMediaId = imageLayer.MediaId;
+            var oldMedia = imageLayer.Media;
+            _commandHistory.Execute(new PropertyChangeCommand(
+                $"画像を差し替え: {layerVm.Name}",
+                () => { imageLayer.MediaId = media.Id; imageLayer.Media = media; },
+                () => { imageLayer.MediaId = oldMediaId; imageLayer.Media = oldMedia; }));
+
+            // レイヤーのサイズが変わるのでプレビューと表示を更新。
+            RefreshAfterModelChange(layerVm.Model);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"画像の差し替えに失敗しました: {ex.Message}");
+        }
+    }
 
     /// <summary>インスペクターでの編集確定。カーブがあるプロパティは再生ヘッド位置のキーを更新する。</summary>
     private void OnInspectorPropertyCommitted(object? sender, PropertyEditEventArgs e)

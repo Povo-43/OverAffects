@@ -102,12 +102,17 @@ public partial class TimelineViewModel : ObservableObject
     public void BindEngine(TimelineEngine engine)
     {
         _engine = engine;
+        // 再生タイマーはスレッドプールで発火するため、UI への反映は UI スレッドへ合流させる。
         engine.CurrentTimeChanged += (_, t) =>
         {
-            CurrentTimeSeconds = t.ToSeconds();
-            UpdatePlayheadX();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                CurrentTimeSeconds = t.ToSeconds();
+                UpdatePlayheadX();
+            });
         };
-        engine.StateChanged += (_, state) => IsPlaying = state == PlaybackState.Playing;
+        engine.StateChanged += (_, state) =>
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => IsPlaying = state == PlaybackState.Playing);
         DurationSeconds = engine.Composition.Duration.ToSeconds();
         OnPropertyChanged(nameof(DurationSeconds));
         IsPlaying = engine.State == PlaybackState.Playing;
@@ -382,6 +387,21 @@ public sealed class PropertyEditEventArgs : EventArgs
     public float NewValue { get; }
 }
 
+/// <summary>レイヤー種別ごとの名前付きプロパティ編集確定 (Undo 用に変更前値を含む)。</summary>
+public sealed class NamedPropertyEditEventArgs : EventArgs
+{
+    public NamedPropertyEditEventArgs(string propertyKey, string oldValue, string newValue)
+    {
+        PropertyKey = propertyKey;
+        OldValue = oldValue;
+        NewValue = newValue;
+    }
+
+    public string PropertyKey { get; }
+    public string OldValue { get; }
+    public string NewValue { get; }
+}
+
 /// <summary>インスペクターのViewModel。</summary>
 public partial class InspectorViewModel : ObservableObject
 {
@@ -466,6 +486,29 @@ public partial class InspectorViewModel : ObservableObject
     /// <summary>編集を取り消した (値未変更のままフォーカスが外れた等) 場合の後始末。</summary>
     public void CancelPropertyEdit(string propertyPath)
         => _pendingPropertyEdits.Remove(propertyPath);
+
+    // ---- レイヤー種別ごとのプロパティ編集 (Undo 履歴は MainViewModel 側で管理) ----
+
+    /// <summary>レイヤー種別プロパティの変更確定を MainViewModel へ依頼する。</summary>
+    public event EventHandler<NamedPropertyEditEventArgs>? NamedPropertyEditCommitted;
+
+    /// <summary>名前付きプロパティの変更を確定する (変更前値は呼び出し側がスナップショットする)。</summary>
+    public void CommitNamedProperty(string propertyKey, string oldValue, string newValue)
+    {
+        if (SelectedLayer == null) return;
+        if (string.Equals(oldValue, newValue, System.StringComparison.Ordinal)) return;
+        NamedPropertyEditCommitted?.Invoke(this, new NamedPropertyEditEventArgs(propertyKey, oldValue, newValue));
+    }
+
+    /// <summary>画像レイヤーの差し替えを MainViewModel へ依頼する。</summary>
+    public event EventHandler<string>? ImageMediaReplaceRequested;
+
+    public void RequestReplaceImageMedia(string filePath)
+    {
+        if (SelectedLayer is not { } layer) return;
+        if (layer.Model is not MotionStudio.Core.Layers.ImageLayer) return;
+        ImageMediaReplaceRequested?.Invoke(this, filePath);
+    }
 
     private bool HasKey(string propertyPath)
     {

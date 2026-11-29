@@ -336,6 +336,166 @@ public partial class LayerViewModel : ObservableObject
     public AnimationCurve RotationCurve { get; }
     public AnimationCurve OpacityCurve { get; }
 
+    // ---- レイヤー種別ごとの設定 ----
+
+    public bool IsText => Model is TextLayer;
+    public bool IsShape => Model is ShapeLayer;
+    public bool IsSolid => Model is SolidLayer;
+    public bool IsImage => Model is ImageLayer;
+    public bool IsVideo => Model is VideoLayer;
+    public bool IsAudio => Model is AudioLayer;
+
+    /// <summary>メディアを持つレイヤーの素材名 (未割り当てなら案内文)。</summary>
+    public string MediaInfo => Model switch
+    {
+        ImageLayer { Media: ImageMediaSource img } => img.Name,
+        ImageLayer => "未読み込み (下のボタンで画像を選択)",
+        VideoLayer { Media: VideoMediaSource video } => video.Name,
+        VideoLayer => "未割り当て",
+        AudioLayer { Media: AudioMediaSource audio } => audio.Name,
+        AudioLayer => "未割り当て",
+        _ => string.Empty,
+    };
+
+    // テキストレイヤー
+    public string TextContent
+    {
+        get => Model is TextLayer t ? t.Content : string.Empty;
+        set { if (Model is TextLayer t) { t.Content = value; OnPropertyChanged(); } }
+    }
+    public float TextFontSize
+    {
+        get => Model is TextLayer t ? t.FontSize : 0f;
+        set { if (Model is TextLayer t) { t.FontSize = MathF.Max(1f, value); OnPropertyChanged(); } }
+    }
+    public string TextFillColor
+    {
+        get => Model is TextLayer t ? t.FillColor : "#FFFFFF";
+        set { if (Model is TextLayer t) { t.FillColor = value; OnPropertyChanged(); } }
+    }
+    public string TextStrokeColor
+    {
+        get => Model is TextLayer t ? t.StrokeColor ?? "#00000000" : "#00000000";
+        set { if (Model is TextLayer t) { t.StrokeColor = value; OnPropertyChanged(); } }
+    }
+    public float TextStrokeWidth
+    {
+        get => Model is TextLayer t ? t.StrokeWidth : 0f;
+        set { if (Model is TextLayer t) { t.StrokeWidth = MathF.Max(0f, value); OnPropertyChanged(); } }
+    }
+
+    // 図形レイヤー
+    public string ShapeTypeName
+    {
+        get => Model is ShapeLayer s ? s.ShapeType.ToString() : ShapeType.Rectangle.ToString();
+        set { if (Model is ShapeLayer s && Enum.TryParse<ShapeType>(value, out var type)) { s.ShapeType = type; OnPropertyChanged(); } }
+    }
+    public string ShapeFillColor
+    {
+        get => Model is ShapeLayer s ? s.FillColor : "#007ACC";
+        set { if (Model is ShapeLayer s) { s.FillColor = value; OnPropertyChanged(); } }
+    }
+    public string ShapeStrokeColor
+    {
+        get => Model is ShapeLayer s ? s.StrokeColor ?? "#00000000" : "#00000000";
+        set { if (Model is ShapeLayer s) { s.StrokeColor = value; OnPropertyChanged(); } }
+    }
+    public float ShapeStrokeWidth
+    {
+        get => Model is ShapeLayer s ? s.StrokeWidth : 0f;
+        set { if (Model is ShapeLayer s) { s.StrokeWidth = MathF.Max(0f, value); OnPropertyChanged(); } }
+    }
+    public float ShapeSizeX
+    {
+        get => Model is ShapeLayer s ? s.SizeX : 0f;
+        set { if (Model is ShapeLayer s) { s.SizeX = MathF.Max(1f, value); OnPropertyChanged(); } }
+    }
+    public float ShapeSizeY
+    {
+        get => Model is ShapeLayer s ? s.SizeY : 0f;
+        set { if (Model is ShapeLayer s) { s.SizeY = MathF.Max(1f, value); OnPropertyChanged(); } }
+    }
+    public float ShapeCornerRadius
+    {
+        get => Model is ShapeLayer s ? s.CornerRadius : 0f;
+        set { if (Model is ShapeLayer s) { s.CornerRadius = MathF.Max(0f, value); OnPropertyChanged(); } }
+    }
+
+    // 単色レイヤー
+    public string SolidColorHex
+    {
+        get => Model is SolidLayer s ? s.Color : "#FFFFFF";
+        set { if (Model is SolidLayer s) { s.Color = value; OnPropertyChanged(); } }
+    }
+    public int SolidWidth
+    {
+        get => Model is SolidLayer s ? s.Width : 0;
+        set { if (Model is SolidLayer s) { s.Width = Math.Max(1, value); OnPropertyChanged(); } }
+    }
+    public int SolidHeight
+    {
+        get => Model is SolidLayer s ? s.Height : 0;
+        set { if (Model is SolidLayer s) { s.Height = Math.Max(1, value); OnPropertyChanged(); } }
+    }
+
+    /// <summary>
+    /// 名前経由でレイヤー固有プロパティを設定する (Undo コマンドから再適用するための入口)。
+    /// 対応していない名前や値は無視する。
+    /// </summary>
+    public void ApplyNamedProperty(string propertyKey, string value)
+    {
+        switch (propertyKey)
+        {
+            case "Text.Content": TextContent = value; break;
+            case "Text.FontSize": if (TryParseFloat(value, out var fontSize)) TextFontSize = fontSize; break;
+            case "Text.FillColor": TextFillColor = value; break;
+            case "Text.StrokeColor": TextStrokeColor = value; break;
+            case "Text.StrokeWidth": if (TryParseFloat(value, out var textStroke)) TextStrokeWidth = textStroke; break;
+
+            case "Shape.ShapeType": ShapeTypeName = value; break;
+            case "Shape.FillColor": ShapeFillColor = value; break;
+            case "Shape.StrokeColor": ShapeStrokeColor = value; break;
+            case "Shape.StrokeWidth": if (TryParseFloat(value, out var shapeStroke)) ShapeStrokeWidth = shapeStroke; break;
+            case "Shape.SizeX": if (TryParseFloat(value, out var sizeX)) ShapeSizeX = sizeX; break;
+            case "Shape.SizeY": if (TryParseFloat(value, out var sizeY)) ShapeSizeY = sizeY; break;
+            case "Shape.CornerRadius": if (TryParseFloat(value, out var corner)) ShapeCornerRadius = corner; break;
+
+            case "Solid.Color": SolidColorHex = value; break;
+            case "Solid.Width": if (int.TryParse(value, out var solidWidth)) SolidWidth = solidWidth; break;
+            case "Solid.Height": if (int.TryParse(value, out var solidHeight)) SolidHeight = solidHeight; break;
+        }
+    }
+
+    /// <summary>名前経由でレイヤー固有プロパティの現在値を取得する (Undo スナップショット用)。</summary>
+    public string GetNamedProperty(string propertyKey) => propertyKey switch
+    {
+        "Text.Content" => TextContent,
+        "Text.FontSize" => TextFontSize.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        "Text.FillColor" => TextFillColor,
+        "Text.StrokeColor" => TextStrokeColor,
+        "Text.StrokeWidth" => TextStrokeWidth.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+
+        "Shape.ShapeType" => ShapeTypeName,
+        "Shape.FillColor" => ShapeFillColor,
+        "Shape.StrokeColor" => ShapeStrokeColor,
+        "Shape.StrokeWidth" => ShapeStrokeWidth.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        "Shape.SizeX" => ShapeSizeX.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        "Shape.SizeY" => ShapeSizeY.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        "Shape.CornerRadius" => ShapeCornerRadius.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+
+        "Solid.Color" => SolidColorHex,
+        "Solid.Width" => SolidWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        "Solid.Height" => SolidHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
+
+        _ => string.Empty,
+    };
+
+    private static bool TryParseFloat(string value, out float result)
+        => float.TryParse(value, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out result)
+           || float.TryParse(value, System.Globalization.NumberStyles.Float,
+               System.Globalization.CultureInfo.CurrentCulture, out result);
+
     // エフェクト一覧
     public ObservableCollection<EffectViewModel> Effects { get; } = new();
 

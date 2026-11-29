@@ -95,7 +95,8 @@ public partial class GraphEditorViewModel : ObservableObject
 
     private void OnCurrentTimeChanged(object? sender, Time time)
     {
-        PlayheadSeconds = time.ToSeconds();
+        // 再生タイマーはスレッドプールで発火するため、UI への反映は UI スレッドへ合流させる。
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => PlayheadSeconds = time.ToSeconds());
     }
 
     private void OnSelectedCurve(CurveViewModel? curve)

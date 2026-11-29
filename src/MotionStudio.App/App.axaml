@@ -5,6 +5,7 @@
 
     <Application.Styles>
         <Fluent2Theme />
+        <StyleInclude Source="avares://MotionStudio.App.Shared/Themes/ColorPickerTheme.axaml" />
     </Application.Styles>
 
     <Application.Resources>

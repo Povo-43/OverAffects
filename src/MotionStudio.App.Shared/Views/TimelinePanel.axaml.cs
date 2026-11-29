@@ -85,10 +85,17 @@ public partial class TimelinePanel : UserControl
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_vm == null) return;
+
+        // 再生中はフレーム毎にプレイヘッド位置だけ動かす (全再描画は重い)。
+        if (e.PropertyName == nameof(TimelineViewModel.PlayheadX))
+        {
+            if (_playhead != null) Canvas.SetLeft(_playhead, _vm.PlayheadX);
+            return;
+        }
+
         if (e.PropertyName == nameof(TimelineViewModel.WaveformData) ||
             e.PropertyName == nameof(TimelineViewModel.PixelsPerSecond) ||
             e.PropertyName == nameof(TimelineViewModel.RulerWidth) ||
-            e.PropertyName == nameof(TimelineViewModel.PlayheadX) ||
             e.PropertyName == nameof(TimelineViewModel.DurationSeconds))
         {
             Redraw();

@@ -3,9 +3,15 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             xmlns:conv="clr-namespace:MotionStudio.App.Converters"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="300"
              x:Class="MotionStudio.App.Views.InspectorPanel"
              x:DataType="vm:InspectorViewModel">
+
+    <UserControl.Resources>
+        <conv:HexColorConverter x:Key="HexToColor" />
+    </UserControl.Resources>
 
     <UserControl.Styles>
         <Style Selector="TextBlock.inspector-title">
@@ -113,6 +119,105 @@
                         Command="{Binding ToggleKeyframeCommand}" CommandParameter="Transform.Opacity" />
             </Grid>
             <TextBox x:Name="OpacityBox" Classes="inspector-input" Text="{Binding SelectedLayer.Opacity, Mode=TwoWay}" />
+
+            <TextBlock Classes="inspector-label" Text="レイヤー設定" Margin="8,12,0,2" />
+
+            <!-- 画像レイヤー -->
+            <StackPanel IsVisible="{Binding SelectedLayer.IsImage}" Spacing="2">
+                <TextBlock Classes="inspector-label" Text="画像" />
+                <TextBlock Text="{Binding SelectedLayer.MediaInfo}" Foreground="{StaticResource TextSecondary}" Margin="8,0" FontSize="11" TextWrapping="Wrap" />
+                <Button x:Name="ReplaceImageButton" Content="画像を選択..." Margin="8,4" Padding="8,3" />
+            </StackPanel>
+
+            <!-- 動画 / 音声レイヤー (情報表示のみ) -->
+            <StackPanel IsVisible="{Binding SelectedLayer.IsVideo}" Spacing="2">
+                <TextBlock Classes="inspector-label" Text="動画" />
+                <TextBlock Text="{Binding SelectedLayer.MediaInfo}" Foreground="{StaticResource TextSecondary}" Margin="8,0" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel IsVisible="{Binding SelectedLayer.IsAudio}" Spacing="2">
+                <TextBlock Classes="inspector-label" Text="音声" />
+                <TextBlock Text="{Binding SelectedLayer.MediaInfo}" Foreground="{StaticResource TextSecondary}" Margin="8,0" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- テキストレイヤー -->
+            <StackPanel IsVisible="{Binding SelectedLayer.IsText}" Spacing="2">
+                <TextBlock Classes="inspector-label" Text="内容" />
+                <TextBox x:Name="TextContentBox" Classes="inspector-input" Text="{Binding SelectedLayer.TextContent, Mode=TwoWay}"
+                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" />
+                <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="フォントサイズ" />
+                        <TextBox x:Name="TextFontSizeBox" Classes="inspector-input" Text="{Binding SelectedLayer.TextFontSize, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="縁の太さ" />
+                        <TextBox x:Name="TextStrokeWidthBox" Classes="inspector-input" Text="{Binding SelectedLayer.TextStrokeWidth, Mode=TwoWay}" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Classes="inspector-label" Text="塗り色" />
+                <ColorPicker Color="{Binding SelectedLayer.TextFillColor, Converter={StaticResource HexToColor}}"
+                             Margin="8,2" Height="34" />
+                <TextBlock Classes="inspector-label" Text="縁の色" />
+                <ColorPicker Color="{Binding SelectedLayer.TextStrokeColor, Converter={StaticResource HexToColor}}"
+                             Margin="8,2" Height="34" />
+            </StackPanel>
+
+            <!-- 図形レイヤー -->
+            <StackPanel IsVisible="{Binding SelectedLayer.IsShape}" Spacing="2">
+                <TextBlock Classes="inspector-label" Text="形状" />
+                <ComboBox x:Name="ShapeTypeBox" SelectedItem="{Binding SelectedLayer.ShapeTypeName}" Margin="8,2" MinWidth="120" HorizontalAlignment="Left">
+                    <ComboBox.Items>
+                        <sys:String>Rectangle</sys:String>
+                        <sys:String>Ellipse</sys:String>
+                        <sys:String>Line</sys:String>
+                        <sys:String>Polygon</sys:String>
+                        <sys:String>Path</sys:String>
+                    </ComboBox.Items>
+                </ComboBox>
+                <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="幅" />
+                        <TextBox x:Name="ShapeSizeXBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeSizeX, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="高さ" />
+                        <TextBox x:Name="ShapeSizeYBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeSizeY, Mode=TwoWay}" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="角丸" />
+                        <TextBox x:Name="ShapeCornerRadiusBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeCornerRadius, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="縁の太さ" />
+                        <TextBox x:Name="ShapeStrokeWidthBox" Classes="inspector-input" Text="{Binding SelectedLayer.ShapeStrokeWidth, Mode=TwoWay}" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Classes="inspector-label" Text="塗り色" />
+                <ColorPicker Color="{Binding SelectedLayer.ShapeFillColor, Converter={StaticResource HexToColor}}"
+                             Margin="8,2" Height="34" />
+                <TextBlock Classes="inspector-label" Text="縁の色" />
+                <ColorPicker Color="{Binding SelectedLayer.ShapeStrokeColor, Converter={StaticResource HexToColor}}"
+                             Margin="8,2" Height="34" />
+            </StackPanel>
+
+            <!-- 単色レイヤー -->
+            <StackPanel IsVisible="{Binding SelectedLayer.IsSolid}" Spacing="2">
+                <TextBlock Classes="inspector-label" Text="色" />
+                <ColorPicker Color="{Binding SelectedLayer.SolidColorHex, Converter={StaticResource HexToColor}}"
+                             Margin="8,2" Height="34" />
+                <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="幅" />
+                        <TextBox x:Name="SolidWidthBox" Classes="inspector-input" Text="{Binding SelectedLayer.SolidWidth, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Classes="inspector-label" Text="高さ" />
+                        <TextBox x:Name="SolidHeightBox" Classes="inspector-input" Text="{Binding SelectedLayer.SolidHeight, Mode=TwoWay}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
 
             <TextBlock Classes="inspector-label" Text="タイミング" />
             <TextBlock Text="{Binding SelectedLayer.StartTime, StringFormat='開始: {0:F3} s'}" Foreground="{StaticResource TextSecondary}" Margin="8,2" FontSize="11" />
