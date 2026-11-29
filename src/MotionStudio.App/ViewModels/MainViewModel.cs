@@ -8,6 +8,7 @@ using MotionStudio.Core.Media;
 using MotionStudio.Core.Project;
 using MotionStudio.Core.Timeline;
 using MotionStudio.Core.Animation;
+using MotionStudio.Core.Undo;
 using MotionStudio.Media.Media;
 using MotionStudio.Media.Abstractions;
 using MotionStudio.Rendering.Rendering;
@@ -63,6 +64,8 @@ public partial class MainViewModel : ObservableObject
         StopCommand = new RelayCommand(OnStop);
         TogglePlayCommand = new RelayCommand(OnTogglePlay);
         ExportMp4Command = new AsyncRelayCommand(OnExportMp4);
+        UndoCommand = new RelayCommand(OnUndo, () => _commandHistory.CanUndo);
+        RedoCommand = new RelayCommand(OnRedo, () => _commandHistory.CanRedo);
     }
 
     public ProjectViewModel Project { get; }
@@ -84,6 +87,10 @@ public partial class MainViewModel : ObservableObject
     public IRelayCommand StopCommand { get; }
     public IRelayCommand TogglePlayCommand { get; }
     public IAsyncRelayCommand ExportMp4Command { get; }
+    public IRelayCommand UndoCommand { get; }
+    public IRelayCommand RedoCommand { get; }
+
+    private readonly CommandHistory _commandHistory = new();
 
     private Composition CreateDefaultComposition()
     {
@@ -109,51 +116,66 @@ public partial class MainViewModel : ObservableObject
 
     private void OnAddImageLayer()
     {
+        var comp = Composition.ActiveComposition;
         var layer = new ImageLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Image Layer");
-        Composition.ActiveComposition.AddLayer(layer);
+        _commandHistory.Execute(new AddLayerCommand(comp, layer));
+        comp.AddLayer(layer);
         Composition.RefreshLayers();
     }
 
     private void OnAddTextLayer()
     {
+        var comp = Composition.ActiveComposition;
         var layer = new TextLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Text Layer");
-        Composition.ActiveComposition.AddLayer(layer);
+        _commandHistory.Execute(new AddLayerCommand(comp, layer));
+        comp.AddLayer(layer);
         Composition.RefreshLayers();
     }
 
     private void OnAddShapeLayer()
     {
+        var comp = Composition.ActiveComposition;
         var layer = new ShapeLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Shape Layer");
-        Composition.ActiveComposition.AddLayer(layer);
+        _commandHistory.Execute(new AddLayerCommand(comp, layer));
+        comp.AddLayer(layer);
         Composition.RefreshLayers();
     }
 
     private void OnAddSolidLayer()
     {
+        var comp = Composition.ActiveComposition;
         var layer = new SolidLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Solid Layer");
-        Composition.ActiveComposition.AddLayer(layer);
+        _commandHistory.Execute(new AddLayerCommand(comp, layer));
+        comp.AddLayer(layer);
         Composition.RefreshLayers();
     }
 
     private void OnAddNullLayer()
     {
+        var comp = Composition.ActiveComposition;
         var layer = new NullLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Null Layer");
-        Composition.ActiveComposition.AddLayer(layer);
+        _commandHistory.Execute(new AddLayerCommand(comp, layer));
+        comp.AddLayer(layer);
         Composition.RefreshLayers();
     }
 
     private void OnAddAdjustmentLayer()
     {
+        var comp = Composition.ActiveComposition;
         var layer = new AdjustmentLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), "Adjustment Layer");
-        Composition.ActiveComposition.AddLayer(layer);
+        _commandHistory.Execute(new AddLayerCommand(comp, layer));
+        comp.AddLayer(layer);
         Composition.RefreshLayers();
     }
 
     private void OnRemoveSelectedLayer()
     {
+        var comp = Composition.ActiveComposition;
         var selected = Composition.SelectedLayer;
         if (selected == null) return;
-        Composition.ActiveComposition.RemoveLayer(selected.Model.Id);
+        var index = comp.Layers.IndexOf(selected.Model);
+        _commandHistory.Execute(new RemoveLayerCommand(comp, selected.Model, index));
+        comp.RemoveLayer(selected.Model.Id);
         Composition.RefreshLayers();
         if (Composition.SelectedLayer?.Model.Id == selected.Model.Id) Inspector.SelectedLayer = null;
     }
@@ -162,6 +184,21 @@ public partial class MainViewModel : ObservableObject
     private void OnPause() => Timeline.Pause();
     private void OnStop() => Timeline.Stop();
     private void OnTogglePlay() => Timeline.TogglePlay();
+
+    private void OnUndo()
+    {
+        _commandHistory.Undo();
+        // コマンドの実行可能状態を更新（簡易版）
+        ((RelayCommand)UndoCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)RedoCommand).NotifyCanExecuteChanged();
+    }
+
+    private void OnRedo()
+    {
+        _commandHistory.Redo();
+        ((RelayCommand)UndoCommand).NotifyCanExecuteChanged();
+        ((RelayCommand)RedoCommand).NotifyCanExecuteChanged();
+    }
 
     /// <summary>コンポジションのメディアキャッシュと音声波形を初期化する。</summary>
     private void InitializeMediaCache(Composition comp)
