@@ -63,7 +63,6 @@ jobs:
           tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
 
       - name: Upload Linux build
         uses: softprops/action-gh-release@v1
@@ -72,36 +71,6 @@ jobs:
           tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
-
-      # ---- プラットフォーム固有パッケージ（ベストエフォート）----
-      # リリース署名鍵は GitHub Secrets に登録しておくこと：
-      #   ANDROID_KEYSTORE_BASE64, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS
-
-      - name: Install Android workload (APK ビルド用)
-        if: ${{ github.event_name == 'push' }}
-        run: dotnet workload install android
-
-      - name: Build Android APK (署名付き)
-        if: ${{ github.event_name == 'push' }}
-        run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
-          dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release -f net10.0-android -o publish/android --no-restore \
-            /p:AndroidKeyStore=true \
-            /p:AndroidSigningKeyStore="$PWD/release.keystore" \
-            /p:AndroidSigningKeyPassword="${{ secrets.ANDROID_KEY_PASSWORD }}" \
-            /p:AndroidSigningKeyAlias="${{ secrets.ANDROID_KEY_ALIAS }}"
-        continue-on-error: true
-
-      - name: Upload APK
-        if: ${{ always() && (github.event_name == 'push' && success()) || failure() }}
-        uses: softprops/action-gh-release@v1
-        with:
-          files: publish/android/*.apk
-          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
 
       - name: Build Debian package (.deb)
         run: |
@@ -118,7 +87,6 @@ jobs:
           EOF
           chmod 755 deb/usr/local/bin/MotionStudio.App
           dpkg-deb --build deb overaffects_${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}_amd64.deb
-        continue-on-error: true
 
       - name: Upload Debian package
         uses: softprops/action-gh-release@v1
@@ -127,7 +95,6 @@ jobs:
           tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
 
       - name: Build AppImage
         run: |
@@ -144,7 +111,6 @@ jobs:
           wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
           chmod +x appimagetool
           ./appimagetool AppDir OverAffects-${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}-x86_64.AppImage
-        continue-on-error: true
 
       - name: Upload AppImage
         uses: softprops/action-gh-release@v1
@@ -153,9 +119,23 @@ jobs:
           tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
 
-      - name: Build Flatpak
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - name: Build Android APK (signed)
         run: |
-          echo "Flatpak ビルドには flatpak-builder とランタイムが必要です。本ランナーでは未インストールのためスキップします。"
-        continue-on-error: true
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          dotnet publish src/MotionStudio.App.Android/MotionStudio.App.Android.csproj -c Release -f net10.0-android -o publish/android --no-restore \
+            /p:AndroidKeyStore=true \
+            /p:AndroidSigningKeyStore="$PWD/release.keystore" \
+            /p:AndroidSigningKeyPassword="${{ secrets.ANDROID_KEY_PASSWORD }}" \
+            /p:AndroidSigningKeyAlias="${{ secrets.ANDROID_KEY_ALIAS }}"
+
+      - name: Upload APK
+        uses: softprops/action-gh-release@v1
+        with:
+          files: publish/android/*.apk
+          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
