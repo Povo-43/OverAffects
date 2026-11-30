@@ -73,6 +73,9 @@ public partial class TimelineViewModel : ObservableObject
     /// <summary>タイムライン上でキーフレームの削除が要求された (Undo 対象)。</summary>
     public event EventHandler<KeyframesDeleteEventArgs>? KeyframesDeleteRequested;
 
+    /// <summary>行頭チップからのレイヤー状態 (表示/ロック) トグル要求。</summary>
+    public event EventHandler<LayerToggleEventArgs>? LayerToggleRequested;
+
     /// <summary>選択レイヤーを再生ヘッドで分割してほしい。</summary>
     public event EventHandler? SplitRequested;
 
@@ -302,6 +305,10 @@ public partial class TimelineViewModel : ObservableObject
     /// <summary>タイムライン上のキーフレーム削除を要求する (MainViewModel が Undo 履歴へ積む)。</summary>
     public void RequestKeyframeDelete(Layer layer, Time time)
         => KeyframesDeleteRequested?.Invoke(this, new KeyframesDeleteEventArgs(layer, time));
+
+    /// <summary>行頭チップからのレイヤー状態トグルを要求する (MainViewModel が適用する)。</summary>
+    public void RequestLayerToggle(Layer layer, bool toggleVisibility)
+        => LayerToggleRequested?.Invoke(this, new LayerToggleEventArgs(layer, toggleVisibility));
 }
 
 /// <summary>タイムライン上の1レイヤー表示。</summary>
@@ -412,6 +419,21 @@ public sealed class KeyframesDeleteEventArgs : EventArgs
 
     public Layer Layer { get; }
     public Time Time { get; }
+}
+
+/// <summary>行頭チップからのレイヤー状態トグル要求イベント。</summary>
+public sealed class LayerToggleEventArgs : EventArgs
+{
+    public LayerToggleEventArgs(Layer layer, bool toggleVisibility)
+    {
+        Layer = layer;
+        ToggleVisibility = toggleVisibility;
+    }
+
+    public Layer Layer { get; }
+
+    /// <summary>true なら表示/非表示、false ならロック/解除を切り替える。</summary>
+    public bool ToggleVisibility { get; }
 }
 
 /// <summary>インスペクターでのプロパティ編集確定。変更前スナップショットを含む (Undo 用)。</summary>

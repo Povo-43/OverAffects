@@ -213,7 +213,19 @@ public partial class TimelinePanel : UserControl
             };
             Canvas.SetLeft(bar, item.LeftPx);
             Canvas.SetTop(bar, rulerHeight + item.TopPx + 3);
+            if (!item.Layer.Enabled)
+            {
+                bar.Opacity = 0.4;
+            }
             children.Add(bar);
+        }
+
+        // 行頭の目/錠チップ (表示切替・ロック切替)
+        foreach (var item in _vm.TimelineLayers)
+        {
+            var chipY = rulerHeight + item.TopPx + (TimelineViewModel.RowHeight - 16) / 2;
+            children.Add(BuildEyeChip(item, 2, chipY));
+            children.Add(BuildLockChip(item, 23, chipY));
         }
 
         // キーフレーム (レイヤー行の中央にダイヤで表示。ドラッグ移動/右クリック削除が可能)
@@ -343,6 +355,18 @@ public partial class TimelinePanel : UserControl
             _canvas.Cursor = new Cursor(StandardCursorType.SizeWestEast);
             e.Pointer.Capture(_canvas);
             return;
+        }
+
+        // 行頭チップ (目/錠) のトグル
+        if (position.X <= 44)
+        {
+            var chipRowIndex = (int)((position.Y - rulerHeight) / TimelineViewModel.RowHeight);
+            if (chipRowIndex >= 0 && chipRowIndex < _vm.TimelineLayers.Count)
+            {
+                var chipItem = _vm.TimelineLayers[chipRowIndex];
+                _vm.RequestLayerToggle(chipItem.Layer, toggleVisibility: position.X <= 22);
+                return;
+            }
         }
 
         // キーフレームダイヤのヒットテスト (バーより優先)
@@ -547,6 +571,94 @@ public partial class TimelinePanel : UserControl
         delete.Click += (_, _) => _vm?.RequestKeyframeDelete(item.Layer, time);
         menu.Items.Add(delete);
         return menu;
+    }
+
+    // ---- 行頭チップ (目/錠) ----
+
+    /// <summary>表示状態チップ。有効 = 明るい目、無効 = 暗い目に斜線。</summary>
+    private Border BuildEyeChip(TimelineLayerViewModel item, double x, double y)
+    {
+        var enabled = item.Layer.Enabled;
+        var color = enabled ? Color.FromRgb(0x9A, 0xB0, 0xC4) : Color.FromRgb(0x4A, 0x4A, 0x4A);
+
+        var content = new Panel();
+        var eye = new Ellipse
+        {
+            Width = 11,
+            Height = 7,
+            Stroke = new SolidColorBrush(color),
+            StrokeThickness = 1.2,
+        };
+        var pupil = new Ellipse
+        {
+            Width = 3.4,
+            Height = 3.4,
+            Fill = new SolidColorBrush(color),
+        };
+        content.Children.Add(eye);
+        content.Children.Add(pupil);
+        if (!enabled)
+        {
+            content.Children.Add(new Line
+            {
+                StartPoint = new Point(1, 13),
+                EndPoint = new Point(17, 3),
+                Stroke = new SolidColorBrush(Color.FromRgb(0xE0, 0x60, 0x60)),
+                StrokeThickness = 1.4,
+            });
+        }
+
+        var chip = new Border
+        {
+            Width = 19,
+            Height = 16,
+            Background = new SolidColorBrush(Color.FromRgb(0x33, 0x33, 0x33)),
+            CornerRadius = new CornerRadius(2),
+            Child = content,
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        Canvas.SetLeft(chip, x);
+        Canvas.SetTop(chip, y);
+        return chip;
+    }
+
+    /// <summary>ロック状態チップ。ロック中 = 錠が閉じ (黄)、解除 = 開き (灰)。</summary>
+    private Border BuildLockChip(TimelineLayerViewModel item, double x, double y)
+    {
+        var locked = item.Layer.IsLocked;
+        var color = locked ? Color.FromRgb(0xE3, 0xB3, 0x41) : Color.FromRgb(0x4A, 0x4A, 0x4A);
+
+        var content = new Panel();
+        // 錠の体。
+        content.Children.Add(new Rectangle
+        {
+            Width = 9,
+            Height = 6.5,
+            Fill = new SolidColorBrush(color),
+            RadiusX = 1,
+            RadiusY = 1,
+        });
+        // 錠の輪 (閉: 丸 / 開: 位置を上げて開口)。
+        content.Children.Add(new Ellipse
+        {
+            Width = 7,
+            Height = 8,
+            Stroke = new SolidColorBrush(color),
+            StrokeThickness = 1.2,
+        });
+
+        var chip = new Border
+        {
+            Width = 19,
+            Height = 16,
+            Background = new SolidColorBrush(Color.FromRgb(0x33, 0x33, 0x33)),
+            CornerRadius = new CornerRadius(2),
+            Child = content,
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        Canvas.SetLeft(chip, x);
+        Canvas.SetTop(chip, y);
+        return chip;
     }
 
     private void EndDrag()

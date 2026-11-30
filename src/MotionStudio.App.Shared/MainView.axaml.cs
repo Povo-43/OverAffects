@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using MotionStudio.App.Docking;
@@ -97,6 +98,44 @@ public partial class MainView : UserControl
         viewModel.OpenWorkspaceRequested += async (_, _) => await OpenWorkspaceAsync(viewModel);
         viewModel.ImportVideoRequested += async (_, _) => await ImportMediaAsync(viewModel, isVideo: true);
         viewModel.ImportAudioRequested += async (_, _) => await ImportMediaAsync(viewModel, isVideo: false);
+        viewModel.ExportMp4Requested += async (_, _) => await ExportMp4Async(viewModel);
+    }
+
+    private async Task ExportMp4Async(MainViewModel viewModel)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel?.StorageProvider is not { } storage) return;
+
+        try
+        {
+            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "MP4 を書き出し",
+                SuggestedFileName = string.IsNullOrWhiteSpace(viewModel.ProjectDisplayName)
+                    ? "composition"
+                    : viewModel.ProjectDisplayName,
+                DefaultExtension = "mp4",
+                FileTypeChoices = new[]
+                {
+                    new FilePickerFileType("MP4 動画") { Patterns = new[] { "*.mp4" } },
+                },
+            });
+
+            if (file is null) return;
+            await viewModel.ExportMp4ToAsync(file.Path.LocalPath);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"MP4 書き出しに失敗: {ex}");
+        }
+    }
+
+    private void OnCancelExportClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.CancelExport();
+        }
     }
 
     private async Task ImportMediaAsync(MainViewModel viewModel, bool isVideo)

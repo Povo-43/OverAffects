@@ -98,6 +98,7 @@ public partial class MainViewModel : ObservableObject
             _commandHistory.Execute(new LayerTimeCommand(e.Layer, e.OldStart, e.OldEnd, e.NewStart, e.NewEnd));
         Timeline.KeyframesMoveCommitted += OnKeyframesMoveCommitted;
         Timeline.KeyframesDeleteRequested += OnKeyframesDeleteRequested;
+        Timeline.LayerToggleRequested += OnLayerToggleRequested;
         Timeline.SplitRequested += (_, _) => OnSplitSelectedLayer();
         Timeline.DuplicateRequested += (_, _) => OnDuplicateSelectedLayer();
         Timeline.DeleteRequested += (_, _) => OnRemoveSelectedLayer();
@@ -200,6 +201,9 @@ public partial class MainViewModel : ObservableObject
     public IRelayCommand StopCommand { get; }
     public IRelayCommand TogglePlayCommand { get; }
     public IAsyncRelayCommand ExportMp4Command { get; }
+
+    /// <summary>MP4 書き出しのダイアログ表示をビューへ依頼する。</summary>
+    public event EventHandler? ExportMp4Requested;
     public IRelayCommand UndoCommand { get; }
     public IRelayCommand RedoCommand { get; }
     public IRelayCommand ResetWorkspaceCommand { get; }
@@ -507,6 +511,24 @@ public partial class MainViewModel : ObservableObject
 
         if (commands.Count == 0) return;
         _commandHistory.Execute(new BatchCommand("キーフレームを削除", commands));
+        RefreshAfterModelChange();
+    }
+
+    /// <summary>タイムライン行頭チップからのレイヤー状態 (表示/ロック) トグル。</summary>
+    private void OnLayerToggleRequested(object? sender, LayerToggleEventArgs e)
+    {
+        var layerVm = Composition.Layers.FirstOrDefault(l => l.Model == e.Layer);
+        if (layerVm == null) return;
+
+        if (e.ToggleVisibility)
+        {
+            layerVm.Enabled = !layerVm.Enabled;
+        }
+        else
+        {
+            layerVm.IsLocked = !layerVm.IsLocked;
+        }
+
         RefreshAfterModelChange();
     }
 
@@ -1024,12 +1046,42 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>アクティブコンポジションを MP4 として書き出す。</summary>
+    // ---- MP4 書き出し ----
+
+    /// <summary>書き出し中か (UI は進捗表示とボタン無効化に使用する)。</summary>
+    [ObservableProperty]
+    private bool _isExporting;
+
+    /// <summary>書き出し進捗 (0..1)。</summary>
+    [ObservableProperty]
+    private double _exportProgress;
+
+    /// <summary>書き出し状態メッセージ。</summary>
+    [ObservableProperty]
+    private string _exportStatus = string.Empty;
+
+    private CancellationTokenSource? _exportCts;
+
     private async Task OnExportMp4()
     {
-        var comp = Composition.ActiveComposition;
-        if (comp == null) return;
+        if (IsExporting) return;
+        ExportMp4Requested?.Invoke(this, EventArgs.Empty);
+    }
 
-        var outputPath = Path.ChangeExtension(Path.GetTempFileName(), ".mp4");
+    /// <summary>指定パスへ MP4 を書き出す (進捗表示とキャンセル付き)。</summary>
+    public async Task ExportMp4ToAsync(string outputPath)
+    {
+        var comp = Composition.ActiveComposition;
+        if (comp == null || IsExporting || string.IsNullOrWhiteSpace(outputPath)) return;
+
+        var directory = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+
+        IsExporting = true;
+        ExportProgress = 0;
+        ExportStatus = "書き出しを準備しています...";
+        _exportCts = new CancellationTokenSource();
+
         try
         {
             var frameRate = comp.FrameRate.Value;
@@ -1040,111 +1092,150 @@ public partial class MainViewModel : ObservableObject
             // 音声レイヤーを検出。
             var audioLayer = comp.Layers.OfType<AudioLayer>().FirstOrDefault(l => l.Media is AudioMediaSource);
 
-            using var renderer = new CompositionRenderer(
-                videoFrameResolver: (media, t) =>
-                {
-                    if (media is VideoMediaSource vms)
+            var waveformData = _waveformData;
+            var progress = new Progress<double>(p => ExportProgress = p);
+            var token = _exportCts.Token;
+            // UI スレッドのオブジェクト (_waveformData 等) を UI スレッドで読み込んでから渡す。
+            var audioLayerPath = (audioLayer?.Media as AudioMediaSource)?.FilePath;
+            var videoLayerPath = (comp.Layers.OfType<VideoLayer>().FirstOrDefault(l => l.Media is VideoMediaSource)?.Media as VideoMediaSource)?.FilePath;
+
+            var result = await Task.Run(() =>
+            {
+                using var renderer = new CompositionRenderer(
+                    videoFrameResolver: (media, t) =>
                     {
-                        if (_videoDecoder == null || _videoDecoderFilePath != vms.FilePath)
+                        // 書き出し専用デコーダー (プレビューと競合しない)。
+                        if (media is VideoMediaSource vms)
                         {
-                            _videoDecoder?.Dispose();
-                            _videoDecoder = new FFmpegDecoder(vms.FilePath);
-                            _videoDecoderFilePath = vms.FilePath;
+                            try
+                            {
+                                using var decoder = new FFmpegDecoder(vms.FilePath);
+                                var frame = decoder.DecodeFrame(t);
+                                if (frame == null || frame.Value.Data.Length == 0) return null;
+                                return Rgb24ToSkImage(frame.Value.Data, frame.Value.Width, frame.Value.Height);
+                            }
+                            catch (Exception ex)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"動画フレームのデコードに失敗: {ex.Message}");
+                                return null;
+                            }
                         }
-                        dynamic frame = _videoDecoder.DecodeFrame(t);
-                        if (frame == null || frame.Data.Length == 0) return null;
-                        return Rgb24ToSkImage(frame.Data, frame.Width, frame.Height);
-                    }
-                    return null;
-                });
+                        return null;
+                    });
 
-            using var encoder = new FFmpegEncoder(
-                outputPath,
-                comp.Width,
-                comp.Height,
-                frameRate,
-                audioSampleRate: 44100,
-                audioChannels: 2);
+                using var encoder = new FFmpegEncoder(
+                    outputPath,
+                    comp.Width,
+                    comp.Height,
+                    frameRate,
+                    audioSampleRate: 44100,
+                    audioChannels: 2);
 
-            var frameInterval = Time.FromSeconds(1.0 / frameRate);
-            var frameTime = Time.Zero;
+                var frameInterval = Time.FromSeconds(1.0 / frameRate);
+                var frameTime = Time.Zero;
 
-            // 音声デコーダー（書き出し用）。
-            FFmpegDecoder? audioDecoder = null;
-            if (audioLayer?.Media is AudioMediaSource ams)
-            {
-                audioDecoder = new FFmpegDecoder(ams.FilePath);
-            }
-
-            var audioBuffer = new float[8192];
-            var audioSamplesWritten = 0L;
-
-            for (var i = 0; i < totalFrames; i++)
-            {
-                using var frameImage = renderer.RenderComposition(comp, frameTime, comp.Width, comp.Height, _waveformData);
-                if (frameImage == null) continue;
-
-                using var pixmap = frameImage.PeekPixels();
-                if (pixmap == null) continue;
-
-                var width = pixmap.Width;
-                var height = pixmap.Height;
-                var data = new byte[width * height * 3];
-
-                var srcSpan = pixmap.GetPixelSpan<byte>();
-                for (var y = 0; y < height; y++)
+                // 音声デコーダー（書き出し用）。
+                FFmpegDecoder? audioDecoder = null;
+                if (audioLayerPath != null)
                 {
-                    for (var x = 0; x < width; x++)
-                    {
-                        var srcIndex = (y * pixmap.RowBytes) + (x * 4);
-                        var dstIndex = (y * width + x) * 3;
-                        data[dstIndex] = srcSpan[srcIndex + 2]; // R
-                        data[dstIndex + 1] = srcSpan[srcIndex + 1]; // G
-                        data[dstIndex + 2] = srcSpan[srcIndex];     // B
-                    }
+                    audioDecoder = new FFmpegDecoder(audioLayerPath);
                 }
 
-                encoder.EncodeVideoFrame(new VideoFrameInput
-                {
-                    Width = width,
-                    Height = height,
-                    Data = data,
-                    Time = frameTime,
-                });
+                var audioBuffer = new float[8192];
+                var audioSamplesWritten = 0L;
+                var renderedFrames = 0;
 
-                // 音声：このフレーム時間に対応する PCM をデコードしてエンコード。
-                if (audioDecoder != null)
+                for (var i = 0; i < totalFrames; i++)
                 {
-                    var targetSeconds = frameTime.ToSeconds();
-                    var samplesPerFrame = 44100.0 / frameRate;
-                    var samplesToRead = (int)(samplesPerFrame * 2); // stereo
-                    if (samplesToRead <= 0) samplesToRead = 1;
+                    token.ThrowIfCancellationRequested();
 
-                    // オーディオデコーダーを適切な時刻にシークして読む（簡易：連続読み取り）。
-                    var read = audioDecoder.DecodeAudio(Time.FromSeconds(audioSamplesWritten / 44100.0), audioBuffer);
-                    if (read > 0)
+                    using var frameImage = renderer.RenderComposition(comp, frameTime, comp.Width, comp.Height, waveformData);
+                    if (frameImage != null)
                     {
-                        var toEncode = new float[read];
-                        audioBuffer.AsSpan(0, read).CopyTo(toEncode);
-                        encoder.EncodeAudio(toEncode);
-                        audioSamplesWritten += read;
+                        using var pixmap = frameImage.PeekPixels();
+                        if (pixmap != null)
+                        {
+                            var width = pixmap.Width;
+                            var height = pixmap.Height;
+                            var data = new byte[width * height * 3];
+
+                            var srcSpan = pixmap.GetPixelSpan<byte>();
+                            for (var y = 0; y < height; y++)
+                            {
+                                for (var x = 0; x < width; x++)
+                                {
+                                    var srcIndex = (y * pixmap.RowBytes) + (x * 4);
+                                    var dstIndex = (y * width + x) * 3;
+                                    data[dstIndex] = srcSpan[srcIndex + 2]; // R
+                                    data[dstIndex + 1] = srcSpan[srcIndex + 1]; // G
+                                    data[dstIndex + 2] = srcSpan[srcIndex];     // B
+                                }
+                            }
+
+                            encoder.EncodeVideoFrame(new VideoFrameInput
+                            {
+                                Width = width,
+                                Height = height,
+                                Data = data,
+                                Time = frameTime,
+                            });
+                            renderedFrames++;
+                        }
                     }
+
+                    // 音声：このフレーム時間に対応する PCM をデコードしてエンコード。
+                    if (audioDecoder != null)
+                    {
+                        var samplesPerFrame = 44100.0 / frameRate;
+                        var samplesToRead = (int)(samplesPerFrame * 2); // stereo
+                        if (samplesToRead <= 0) samplesToRead = 1;
+
+                        var read = audioDecoder.DecodeAudio(Time.FromSeconds(audioSamplesWritten / 44100.0), audioBuffer);
+                        if (read > 0)
+                        {
+                            var toEncode = new float[read];
+                            audioBuffer.AsSpan(0, read).CopyTo(toEncode);
+                            encoder.EncodeAudio(toEncode);
+                            audioSamplesWritten += read;
+                        }
+                    }
+
+                    var progressValue = (i + 1) / (double)totalFrames;
+                    ((IProgress<double>)progress).Report(progressValue);
+                    frameTime += frameInterval;
                 }
 
-                frameTime += frameInterval;
-            }
+                audioDecoder?.Dispose();
+                encoder.Flush();
+                return renderedFrames;
+            });
 
-            audioDecoder?.Dispose();
-            encoder.Flush();
-
-            System.Diagnostics.Debug.WriteLine($"MP4 書き出し完了: {outputPath} ({totalFrames} フレーム)");
+            ExportStatus = $"書き出し完了: {outputPath} ({result} フレーム)";
+            System.Diagnostics.Debug.WriteLine($"MP4 書き出し完了: {outputPath} ({result} フレーム)");
+        }
+        catch (OperationCanceledException)
+        {
+            // キャンセル時も Flush 済みの動画は途中まで有効なのでファイルは残す。
+            ExportStatus = "書き出しを中止しました";
+            System.Diagnostics.Debug.WriteLine("MP4 書き出しを中止しました");
         }
         catch (Exception ex)
         {
+            ExportStatus = $"書き出しに失敗しました: {ex.Message}";
             System.Diagnostics.Debug.WriteLine($"MP4 書き出しに失敗しました: {ex.Message}");
-            throw;
+            try { if (File.Exists(outputPath)) File.Delete(outputPath); } catch { /* 無視 */ }
+        }
+        finally
+        {
+            _exportCts?.Dispose();
+            _exportCts = null;
+            ExportProgress = 1;
+            IsExporting = false;
         }
     }
+
+    /// <summary>書き出しを中止する。</summary>
+    public void CancelExport() => _exportCts?.Cancel();
 
     /// <summary>動画ファイルをインポートして新しい VideoLayer を作成する。</summary>
     public void ImportVideo(string filePath)
