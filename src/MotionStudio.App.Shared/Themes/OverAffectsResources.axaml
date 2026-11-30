@@ -18,4 +18,11 @@
     <Thickness x:Key="ControlPadding">6,3</Thickness>
     <CornerRadius x:Key="ButtonCornerRadius">2</CornerRadius>
 
+    <!-- 旧 Fluent テーマ由来のブラシ。Fluent2Theme はこれらを定義しないが、
+         ColorPicker (Avalonia.Controls.ColorPicker) のテーマが参照するため互換定義が必要。 -->
+    <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="SystemControlForegroundListLowBrush" Color="#0FFFFFFF" />
+    <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#4D00A8FF" />
+
 </ResourceDictionary>
