@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MotionStudio.Core;
 using MotionStudio.Core.Layers;
+using MotionStudio.Core.Media;
 using MotionStudio.Core.Timeline;
 using MotionStudio.Core.Undo;
 using System;
@@ -76,6 +77,9 @@ public partial class TimelineViewModel : ObservableObject
     /// <summary>行頭チップからのレイヤー状態 (表示/ロック) トグル要求。</summary>
     public event EventHandler<LayerToggleEventArgs>? LayerToggleRequested;
 
+    /// <summary>プレビュー音声の開始/停止要求 (MainViewModel が AudioPreviewPlayer を操作する)。</summary>
+    public event EventHandler<AudioPlaybackRequestEventArgs>? AudioPlaybackRequested;
+
     /// <summary>選択レイヤーを再生ヘッドで分割してほしい。</summary>
     public event EventHandler? SplitRequested;
 
@@ -121,7 +125,11 @@ public partial class TimelineViewModel : ObservableObject
             });
         };
         engine.StateChanged += (_, state) =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => IsPlaying = state == PlaybackState.Playing);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                IsPlaying = state == PlaybackState.Playing;
+                RaiseAudioPlayback();
+            });
         DurationSeconds = engine.Composition.Duration.ToSeconds();
         OnPropertyChanged(nameof(DurationSeconds));
         IsPlaying = engine.State == PlaybackState.Playing;
@@ -267,6 +275,7 @@ public partial class TimelineViewModel : ObservableObject
         _engine.Seek(Time.FromSeconds(clamped));
         CurrentTimeSeconds = clamped;
         UpdatePlayheadX();
+        RaiseAudioPlayback();
     }
 
     private void OnZoomIn() => PixelsPerSecond = Math.Clamp(PixelsPerSecond * 1.25, 10, 2000);
@@ -309,6 +318,44 @@ public partial class TimelineViewModel : ObservableObject
     /// <summary>行頭チップからのレイヤー状態トグルを要求する (MainViewModel が適用する)。</summary>
     public void RequestLayerToggle(Layer layer, bool toggleVisibility)
         => LayerToggleRequested?.Invoke(this, new LayerToggleEventArgs(layer, toggleVisibility));
+
+    /// <summary>再生状態とアクティブな音声レイヤーから音声再生の開始/停止を要求する。</summary>
+    private void RaiseAudioPlayback()
+    {
+        if (_engine == null) return;
+
+        if (!_engine.IsPlaying)
+        {
+            AudioPlaybackRequested?.Invoke(this, new AudioPlaybackRequestEventArgs(null, Time.Zero, 1f));
+            return;
+        }
+
+        var time = _engine.CurrentTime;
+        AudioLayer? audioLayer = null;
+        foreach (var item in TimelineLayers)
+        {
+            if (item.Layer is AudioLayer audio
+                && audio.Enabled
+                && audio.Media is AudioMediaSource
+                && audio.StartTime <= time
+                && time < audio.EndTime)
+            {
+                audioLayer = audio;
+                break;
+            }
+        }
+
+        if (audioLayer?.Media is not AudioMediaSource source)
+        {
+            AudioPlaybackRequested?.Invoke(this, new AudioPlaybackRequestEventArgs(null, Time.Zero, 1f));
+            return;
+        }
+
+        // コンポジション時刻 → メディア上の時刻へ変換して再生開始。
+        var mediaStart = time - audioLayer.StartTime;
+        AudioPlaybackRequested?.Invoke(this, new AudioPlaybackRequestEventArgs(
+            source.FilePath, mediaStart, Math.Clamp(audioLayer.Volume, 0f, 1f)));
+    }
 }
 
 /// <summary>タイムライン上の1レイヤー表示。</summary>
@@ -434,6 +481,26 @@ public sealed class LayerToggleEventArgs : EventArgs
 
     /// <summary>true なら表示/非表示、false ならロック/解除を切り替える。</summary>
     public bool ToggleVisibility { get; }
+}
+
+/// <summary>プレビュー音声の再生要求。FilePath が null の場合は停止。</summary>
+public sealed class AudioPlaybackRequestEventArgs : EventArgs
+{
+    public AudioPlaybackRequestEventArgs(string? filePath, Time mediaStart, float volume)
+    {
+        FilePath = filePath;
+        MediaStart = mediaStart;
+        Volume = volume;
+    }
+
+    /// <summary>再生する音声ファイル。null は停止を表す。</summary>
+    public string? FilePath { get; }
+
+    /// <summary>メディア上の開始時刻。</summary>
+    public Time MediaStart { get; }
+
+    /// <summary>音量 (0..1)。</summary>
+    public float Volume { get; }
 }
 
 /// <summary>インスペクターでのプロパティ編集確定。変更前スナップショットを含む (Undo 用)。</summary>

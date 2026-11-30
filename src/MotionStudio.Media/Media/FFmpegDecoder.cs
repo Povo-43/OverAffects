@@ -131,6 +131,12 @@ public unsafe sealed class FFmpegDecoder : IMediaDecoder, IDisposable
         return null;
     }
 
+    /// <summary>最後にデコードした音声のサンプルレート (デコード前に参照した場合は 0)。</summary>
+    public int AudioSampleRate => _audioSampleRate;
+
+    /// <summary>最後にデコードした音声のチャンネル数 (デコード前に参照した場合は 0)。</summary>
+    public int AudioChannels => _audioChannels;
+
     /// <summary>Decodes PCM audio samples starting at the specified time.</summary>
     public int DecodeAudio(Time time, Span<float> samples)
     {

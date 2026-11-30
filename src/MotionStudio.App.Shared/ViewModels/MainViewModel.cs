@@ -19,6 +19,7 @@ using MotionStudio.App.Docking;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using MotionStudio.Core.Paths;
+using MotionStudio.Media.Audio;
 using SkiaSharp;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -99,6 +100,8 @@ public partial class MainViewModel : ObservableObject
         Timeline.KeyframesMoveCommitted += OnKeyframesMoveCommitted;
         Timeline.KeyframesDeleteRequested += OnKeyframesDeleteRequested;
         Timeline.LayerToggleRequested += OnLayerToggleRequested;
+        Timeline.AudioPlaybackRequested += OnAudioPlaybackRequested;
+        _audioPlayer = new AudioPreviewPlayer();
         Timeline.SplitRequested += (_, _) => OnSplitSelectedLayer();
         Timeline.DuplicateRequested += (_, _) => OnDuplicateSelectedLayer();
         Timeline.DeleteRequested += (_, _) => OnRemoveSelectedLayer();
@@ -234,6 +237,7 @@ public partial class MainViewModel : ObservableObject
     private IRootDock? _layout;
     private EditorDockFactory? _dockFactory;
     private WorkspaceStore? _workspaceStore;
+    private AudioPreviewPlayer? _audioPlayer;
     public IRelayCommand NewProjectCommand { get; }
     public IRelayCommand OpenProjectCommand { get; }
     public IRelayCommand SaveProjectCommand { get; }
@@ -530,6 +534,20 @@ public partial class MainViewModel : ObservableObject
         }
 
         RefreshAfterModelChange();
+    }
+
+    /// <summary>プレビュー音声の開始/停止要求。</summary>
+    private void OnAudioPlaybackRequested(object? sender, AudioPlaybackRequestEventArgs e)
+    {
+        if (_audioPlayer == null) return;
+
+        if (e.FilePath == null)
+        {
+            _audioPlayer.Stop();
+            return;
+        }
+
+        _audioPlayer.Play(e.FilePath, e.MediaStart, e.Volume);
     }
 
     // ---- ワークスペース (ドッキングレイアウト) ----
