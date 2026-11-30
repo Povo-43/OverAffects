@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:MotionStudio.App.ViewModels"
+             xmlns:ui="clr-namespace:MotionStudio.App.Controls"
              mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="400"
              x:DataType="vm:CompositionViewModel"
              x:Class="MotionStudio.App.Views.EffectsPanel">
@@ -30,6 +31,17 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        </Style>
+        <Style Selector="TextBlock.effect-name">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.effect-block">
+            <Setter Property="BorderBrush" Value="{StaticResource PanelBorder}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="0,2,0,4" />
         </Style>
     </UserControl.Styles>
 
@@ -61,16 +73,35 @@
             <ItemsControl ItemsSource="{Binding SelectedLayer.Effects}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:EffectViewModel">
-                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,1">
-                            <Button Classes="remove-effect-button" Grid.Column="0" Content="✕"
-                                    Click="OnRemoveEffect" ToolTip.Tip="エフェクトを削除" />
-                            <TextBlock Grid.Column="1" Text="{Binding Name}"
-                                       Foreground="{StaticResource TextPrimary}" FontSize="11"
-                                       VerticalAlignment="Center" />
-                            <CheckBox Grid.Column="2" IsChecked="{Binding Enabled}"
-                                      IsCheckedChanged="OnEffectEnabledChanged"
-                                      ToolTip.Tip="エフェクトの有効/無効" />
-                        </Grid>
+                        <Border Classes="effect-block">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Margin="8,1">
+                                    <TextBlock Classes="effect-name" Text="{Binding Name}" />
+                                    <Button Classes="remove-effect-button" Grid.Column="1" Content="✕"
+                                            Click="OnRemoveEffect" ToolTip.Tip="エフェクトを削除" />
+                                    <CheckBox Grid.Column="2" IsChecked="{Binding Enabled}"
+                                              IsCheckedChanged="OnEffectEnabledChanged"
+                                              ToolTip.Tip="エフェクトの有効/無効" Margin="4,0" />
+                                </Grid>
+
+                                <!-- パラメータ (スライダー + 数値入力) -->
+                                <ItemsControl ItemsSource="{Binding Parameters}" Margin="8,0,8,2"
+                                              IsVisible="{Binding HasParameters}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:EffectParameterViewModel">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="10"
+                                                           Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0" />
+                                                <ui:SliderInput Value="{Binding Value}"
+                                                                Minimum="{Binding Min}" Maximum="{Binding Max}"
+                                                                Increment="{Binding Increment}"
+                                                                FormatString="{Binding FormatString}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

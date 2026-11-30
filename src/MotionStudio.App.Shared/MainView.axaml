@@ -43,6 +43,8 @@
             </MenuItem>
             <MenuItem Header="_レイヤー">
                 <MenuItem Command="{Binding AddImageLayerCommand}" Header="画像レイヤーを追加" />
+                <MenuItem Command="{Binding ImportVideoCommand}" Header="動画レイヤーを追加" />
+                <MenuItem Command="{Binding ImportAudioCommand}" Header="音声レイヤーを追加" />
                 <MenuItem Command="{Binding AddTextLayerCommand}" Header="テキストレイヤーを追加" />
                 <MenuItem Command="{Binding AddShapeLayerCommand}" Header="図形レイヤーを追加" />
                 <MenuItem Command="{Binding AddSolidLayerCommand}" Header="単色レイヤーを追加" />

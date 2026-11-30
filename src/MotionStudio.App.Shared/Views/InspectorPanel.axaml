@@ -53,7 +53,12 @@
             <TextBlock Classes="inspector-title" Text="インスペクター" />
 
             <TextBlock Classes="inspector-label" Text="選択レイヤー" />
-            <TextBlock Text="{Binding SelectedLayerName}" Foreground="{StaticResource TextPrimary}" Margin="8,2,8,8" />
+            <TextBox x:Name="LayerNameBox" Classes="inspector-input"
+                     Text="{Binding SelectedLayer.Name, Mode=TwoWay}" Margin="8,2,8,2" />
+            <StackPanel Orientation="Horizontal" Spacing="16" Margin="8,2">
+                <CheckBox Content="表示" IsChecked="{Binding SelectedLayer.Enabled, Mode=TwoWay}" />
+                <CheckBox Content="ロック" IsChecked="{Binding SelectedLayer.IsLocked, Mode=TwoWay}" />
+            </StackPanel>
 
             <TextBlock Classes="inspector-label" Text="トランスフォーム (◆ が青 = 再生ヘッド位置にキーフレーム)" />
 

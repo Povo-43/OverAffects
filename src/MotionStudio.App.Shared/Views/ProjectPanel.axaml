@@ -18,14 +18,23 @@
         <ScrollViewer>
             <StackPanel Margin="8" Spacing="4">
                 <TextBlock Classes="panel-label" Text="コンポジション" />
-                <TextBlock Text="{Binding Compositions.Count}" Foreground="{StaticResource TextSecondary}" Margin="8,2" />
+                <ComboBox x:Name="CompositionSelector"
+                          ItemsSource="{Binding Compositions}"
+                          SelectedItem="{Binding SelectedComposition}"
+                          Margin="8,2" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CompositionViewModelWrapper">
+                            <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
 
                 <TextBlock Classes="panel-label" Text="メディア" Margin="0,12,0,0" />
-                <TextBlock Text="{Binding MediaSources.Count}" Foreground="{StaticResource TextSecondary}" Margin="8,2" />
+                <TextBlock Text="{Binding MediaSources.Count, StringFormat='読み込み済み {0}'}" Foreground="{StaticResource TextSecondary}" Margin="8,2" />
 
                 <TextBlock Classes="panel-label" Text="プロパティ" Margin="0,16,0,0" />
                 <StackPanel Margin="4,2">
-                    <TextBlock Text="名前:" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                    <TextBlock Text="プロジェクト名:" Foreground="{StaticResource TextSecondary}" FontSize="11" />
                     <TextBox Text="{Binding Name, Mode=TwoWay}" />
                 </StackPanel>
             </StackPanel>

@@ -67,6 +67,12 @@ public partial class TimelineViewModel : ObservableObject
     /// <summary>ドラッグでレイヤーの開始/終了時間が確定した (Undo 対象)。</summary>
     public event EventHandler<LayerTimelineChangeEventArgs>? LayerTimeCommitted;
 
+    /// <summary>タイムライン上でキーフレームが移動された (Undo 対象)。</summary>
+    public event EventHandler<KeyframesMoveEventArgs>? KeyframesMoveCommitted;
+
+    /// <summary>タイムライン上でキーフレームの削除が要求された (Undo 対象)。</summary>
+    public event EventHandler<KeyframesDeleteEventArgs>? KeyframesDeleteRequested;
+
     /// <summary>選択レイヤーを再生ヘッドで分割してほしい。</summary>
     public event EventHandler? SplitRequested;
 
@@ -288,6 +294,14 @@ public partial class TimelineViewModel : ObservableObject
         item.WidthPx = Math.Max(3, (newEnd.ToSeconds() - newStart.ToSeconds()) * PixelsPerSecond);
         LayerTimeCommitted?.Invoke(this, new LayerTimelineChangeEventArgs(item.Layer, oldStart, oldEnd, newStart, newEnd));
     }
+
+    /// <summary>タイムライン上のキーフレーム移動を確定する (MainViewModel が Undo 履歴へ積む)。</summary>
+    public void CommitKeyframeMove(Layer layer, Time oldTime, Time newTime)
+        => KeyframesMoveCommitted?.Invoke(this, new KeyframesMoveEventArgs(layer, oldTime, newTime));
+
+    /// <summary>タイムライン上のキーフレーム削除を要求する (MainViewModel が Undo 履歴へ積む)。</summary>
+    public void RequestKeyframeDelete(Layer layer, Time time)
+        => KeyframesDeleteRequested?.Invoke(this, new KeyframesDeleteEventArgs(layer, time));
 }
 
 /// <summary>タイムライン上の1レイヤー表示。</summary>
@@ -370,6 +384,34 @@ public sealed class LayerTimelineChangeEventArgs : EventArgs
     public Time OldEnd { get; }
     public Time NewStart { get; }
     public Time NewEnd { get; }
+}
+
+/// <summary>タイムライン上のキーフレーム移動確定イベント (同一時刻の全キーが対象)。</summary>
+public sealed class KeyframesMoveEventArgs : EventArgs
+{
+    public KeyframesMoveEventArgs(Layer layer, Time oldTime, Time newTime)
+    {
+        Layer = layer;
+        OldTime = oldTime;
+        NewTime = newTime;
+    }
+
+    public Layer Layer { get; }
+    public Time OldTime { get; }
+    public Time NewTime { get; }
+}
+
+/// <summary>タイムライン上のキーフレーム削除要求イベント (同一時刻の全キーが対象)。</summary>
+public sealed class KeyframesDeleteEventArgs : EventArgs
+{
+    public KeyframesDeleteEventArgs(Layer layer, Time time)
+    {
+        Layer = layer;
+        Time = time;
+    }
+
+    public Layer Layer { get; }
+    public Time Time { get; }
 }
 
 /// <summary>インスペクターでのプロパティ編集確定。変更前スナップショットを含む (Undo 用)。</summary>

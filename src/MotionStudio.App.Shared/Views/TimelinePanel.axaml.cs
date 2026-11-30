@@ -22,7 +22,7 @@ namespace MotionStudio.App.Views;
 /// </summary>
 public partial class TimelinePanel : UserControl
 {
-    private enum DragMode { None, Seek, Move, TrimStart, TrimEnd }
+    private enum DragMode { None, Seek, Move, TrimStart, TrimEnd, KeyframeMove }
 
     private TimelineViewModel? _vm;
     private Canvas? _canvas;
@@ -33,6 +33,15 @@ public partial class TimelinePanel : UserControl
     private Point _dragStartPoint;
     private MotionStudio.Core.Time _dragOriginalStart;
     private MotionStudio.Core.Time _dragOriginalEnd;
+
+    /// <summary>ダイヤとそのキー情報 (ヒットテスト/ドラッグ移動用)。</summary>
+    private readonly List<(Polygon Polygon, MotionStudio.Core.Time Time, TimelineLayerViewModel Item)> _keyframeDiamonds = new();
+
+    /// <summary>ドラッグ中のキーフレーム移動状態。</summary>
+    private TimelineLayerViewModel? _keyframeDragItem;
+    private MotionStudio.Core.Time _keyframeDragOriginalTime;
+    private MotionStudio.Core.Time _keyframeDragTime;
+    private List<Polygon>? _keyframeDragPolys;
 
     public TimelinePanel()
     {
@@ -207,7 +216,8 @@ public partial class TimelinePanel : UserControl
             children.Add(bar);
         }
 
-        // キーフレーム (レイヤー行の中央にダイヤで表示)
+        // キーフレーム (レイヤー行の中央にダイヤで表示。ドラッグ移動/右クリック削除が可能)
+        _keyframeDiamonds.Clear();
         foreach (var item in _vm.TimelineLayers)
         {
             var keyTimes = new List<MotionStudio.Core.Time>();
@@ -228,7 +238,7 @@ public partial class TimelinePanel : UserControl
 
                 var x = keyTime.ToSeconds() * _vm.PixelsPerSecond;
                 var y = rulerHeight + item.TopPx + TimelineViewModel.RowHeight / 2;
-                var size = 4.0;
+                var size = 5.0;
                 var diamond = new Polygon
                 {
                     Points = new Points
@@ -241,9 +251,11 @@ public partial class TimelinePanel : UserControl
                     Fill = new SolidColorBrush(Colors.White),
                     Stroke = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)),
                     StrokeThickness = 1,
-                    IsHitTestVisible = false,
+                    Tag = keyTime,
                 };
+                diamond.ContextMenu = BuildKeyframeContextMenu(item, keyTime);
                 children.Add(diamond);
+                _keyframeDiamonds.Add((diamond, keyTime, item));
             }
         }
 
@@ -333,6 +345,23 @@ public partial class TimelinePanel : UserControl
             return;
         }
 
+        // キーフレームダイヤのヒットテスト (バーより優先)
+        if (HitTestKeyframe(position) is { } keyframeHit)
+        {
+            _keyframeDragItem = keyframeHit.Item;
+            _keyframeDragOriginalTime = keyframeHit.Time;
+            _keyframeDragTime = keyframeHit.Time;
+            _keyframeDragPolys = _keyframeDiamonds
+                .Where(d => ReferenceEquals(d.Item, keyframeHit.Item) && d.Time == keyframeHit.Time)
+                .Select(d => d.Polygon)
+                .ToList();
+            _dragMode = DragMode.KeyframeMove;
+            _dragStartPoint = position;
+            _canvas.Cursor = new Cursor(StandardCursorType.SizeWestEast);
+            e.Pointer.Capture(_canvas);
+            return;
+        }
+
         // レイヤーバーのヒットテスト
         var item = HitTest(position);
         if (item == null)
@@ -369,6 +398,25 @@ public partial class TimelinePanel : UserControl
         if (_dragMode == DragMode.Seek)
         {
             _vm.SeekToPixel(position.X);
+            return;
+        }
+
+        if (_dragMode == DragMode.KeyframeMove)
+        {
+            if (_keyframeDragItem == null || _keyframeDragPolys == null) return;
+
+            // スナップした移動先時間をダイヤの移動 (ゴースト) として表示する。
+            var kfDxSeconds = (position.X - _dragStartPoint.X) / _vm.PixelsPerSecond;
+            var kfSnap = 1.0 / _vm.FramesPerSecond;
+            var deltaSeconds = Math.Round(kfDxSeconds / kfSnap) * kfSnap;
+            var newTime = MotionStudio.Core.Time.FromSeconds(Math.Max(0, _keyframeDragOriginalTime.ToSeconds() + deltaSeconds));
+            _keyframeDragTime = newTime;
+
+            var dxPx = newTime.ToSeconds() * _vm.PixelsPerSecond - _keyframeDragOriginalTime.ToSeconds() * _vm.PixelsPerSecond;
+            foreach (var poly in _keyframeDragPolys)
+            {
+                poly.RenderTransform = new TranslateTransform(dxPx, 0);
+            }
             return;
         }
 
@@ -424,12 +472,81 @@ public partial class TimelinePanel : UserControl
 
     private void OnCanvasPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (_dragMode == DragMode.KeyframeMove)
+        {
+            EndKeyframeDrag(cancelled: false);
+            return;
+        }
         EndDrag();
     }
 
     private void OnCanvasPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
+        if (_dragMode == DragMode.KeyframeMove)
+        {
+            EndKeyframeDrag(cancelled: true);
+            return;
+        }
         EndDrag();
+    }
+
+    private void EndKeyframeDrag(bool cancelled)
+    {
+        if (_keyframeDragPolys != null)
+        {
+            foreach (var poly in _keyframeDragPolys)
+            {
+                poly.RenderTransform = null;
+            }
+        }
+
+        var item = _keyframeDragItem;
+        var oldTime = _keyframeDragOriginalTime;
+        var newTime = _keyframeDragTime;
+
+        _keyframeDragItem = null;
+        _keyframeDragPolys = null;
+        _dragMode = DragMode.None;
+        if (_canvas != null) _canvas.Cursor = Cursor.Default;
+
+        if (!cancelled && item != null && newTime != oldTime)
+        {
+            _vm?.CommitKeyframeMove(item.Layer, oldTime, newTime);
+        }
+        else
+        {
+            Redraw();
+        }
+    }
+
+    /// <summary>キーフレームダイヤのヒットテスト (近い順)。</summary>
+    private (Polygon Polygon, MotionStudio.Core.Time Time, TimelineLayerViewModel Item)? HitTestKeyframe(Point position)
+    {
+        if (_vm == null) return null;
+        var rulerHeight = TimelineViewModel.RulerHeight;
+
+        for (var i = _keyframeDiamonds.Count - 1; i >= 0; i--)
+        {
+            var (polygon, time, item) = _keyframeDiamonds[i];
+            var centerY = rulerHeight + item.TopPx + TimelineViewModel.RowHeight / 2;
+            if (Math.Abs(position.Y - centerY) > TimelineViewModel.RowHeight / 2) continue;
+
+            var centerX = time.ToSeconds() * _vm.PixelsPerSecond;
+            if (Math.Abs(position.X - centerX) <= 7)
+            {
+                return (polygon, time, item);
+            }
+        }
+        return null;
+    }
+
+    private ContextMenu BuildKeyframeContextMenu(TimelineLayerViewModel item, MotionStudio.Core.Time time)
+    {
+        var menu = new ContextMenu();
+        var delete = new MenuItem { Header = "キーフレームを削除" };
+        delete.Click += (_, _) => _vm?.RequestKeyframeDelete(item.Layer, time);
+        menu.Items.Add(delete);
+        return menu;
     }
 
     private void EndDrag()

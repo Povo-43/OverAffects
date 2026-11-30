@@ -21,13 +21,18 @@
                     <TextBlock Text="—" Foreground="{StaticResource TextSecondary}" Margin="6,0" />
                     <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextSecondary}" />
                     <TextBlock Text="|" Foreground="{StaticResource TextSecondary}" Margin="6,0" />
-                    <TextBlock Text="{Binding Width, StringFormat='{}{0}px'}" Foreground="{StaticResource TextSecondary}" />
-                    <TextBlock Text="×" Foreground="{StaticResource TextSecondary}" Margin="2,0" />
-                    <TextBlock Text="{Binding Height, StringFormat='{}{0}px'}" Foreground="{StaticResource TextSecondary}" />
-                    <TextBlock Text="|" Foreground="{StaticResource TextSecondary}" Margin="6,0" />
-                    <TextBlock Text="{Binding FrameRate, StringFormat='{}{0:F0} fps'}" Foreground="{StaticResource TextSecondary}" />
-                    <TextBlock Text="|" Foreground="{StaticResource TextSecondary}" Margin="6,0" />
                     <TextBlock Text="{Binding Layers.Count, StringFormat='レイヤー数 {0}'}" Foreground="{StaticResource TextSecondary}" />
+                    <TextBlock Text="|" Foreground="{StaticResource TextSecondary}" Margin="6,0" />
+
+                    <!-- コンポジション設定 (編集可能) -->
+                    <TextBlock Text="幅" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                    <TextBox x:Name="WidthBox" Text="{Binding Width, Mode=TwoWay}" Width="64" MinHeight="26" Padding="4,1" />
+                    <TextBlock Text="×" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                    <TextBox x:Name="HeightBox" Text="{Binding Height, Mode=TwoWay}" Width="64" MinHeight="26" Padding="4,1" />
+                    <TextBlock Text="fps" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,2,0" />
+                    <TextBox x:Name="FrameRateBox" Text="{Binding FrameRate, Mode=TwoWay}" Width="48" MinHeight="26" Padding="4,1" />
+                    <TextBlock Text="長さ (秒)" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,2,0" />
+                    <TextBox x:Name="DurationBox" Text="{Binding DurationSeconds, Mode=TwoWay}" Width="64" MinHeight="26" Padding="4,1" />
                 </StackPanel>
             </ScrollViewer>
         </Border>

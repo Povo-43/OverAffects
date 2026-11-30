@@ -52,6 +52,7 @@ public partial class MainViewModel : ObservableObject
             ? _project.Compositions[0]
             : CreateDefaultComposition();
         _project.ActiveComposition = comp;
+        Project.SelectComposition(comp);
         Composition.SetComposition(comp);
         Timeline.SetComposition(comp);
         _timeline = new TimelineEngine(comp);
@@ -95,6 +96,8 @@ public partial class MainViewModel : ObservableObject
         Composition.Layers.CollectionChanged += (_, _) => Timeline.RefreshLayers();
         Timeline.LayerTimeCommitted += (_, e) =>
             _commandHistory.Execute(new LayerTimeCommand(e.Layer, e.OldStart, e.OldEnd, e.NewStart, e.NewEnd));
+        Timeline.KeyframesMoveCommitted += OnKeyframesMoveCommitted;
+        Timeline.KeyframesDeleteRequested += OnKeyframesDeleteRequested;
         Timeline.SplitRequested += (_, _) => OnSplitSelectedLayer();
         Timeline.DuplicateRequested += (_, _) => OnDuplicateSelectedLayer();
         Timeline.DeleteRequested += (_, _) => OnRemoveSelectedLayer();
@@ -144,6 +147,8 @@ public partial class MainViewModel : ObservableObject
         ResetWorkspaceCommand = new RelayCommand(OnResetWorkspace);
         SaveWorkspaceCommand = new RelayCommand(() => SaveWorkspaceRequested?.Invoke(this, EventArgs.Empty));
         OpenWorkspaceCommand = new RelayCommand(() => OpenWorkspaceRequested?.Invoke(this, EventArgs.Empty));
+        ImportVideoCommand = new RelayCommand(() => ImportVideoRequested?.Invoke(this, EventArgs.Empty));
+        ImportAudioCommand = new RelayCommand(() => ImportAudioRequested?.Invoke(this, EventArgs.Empty));
         NewProjectCommand = new RelayCommand(OnNewProject);
         OpenProjectCommand = new RelayCommand(OnOpenProject);
         SaveProjectCommand = new RelayCommand(OnSaveProject);
@@ -160,6 +165,18 @@ public partial class MainViewModel : ObservableObject
         // プロジェクトパネルからの要求 (パネルはドッキングレイアウト内に生成される)
         Project.NewCompositionRequested += () => NewCompositionCommand.Execute(null);
         Project.ImageImportRequested += ImportImage;
+        Project.SwitchCompositionRequested += SwitchToComposition;
+
+        // コンポジション設定 (長さ/fps) の変更をタイムラインへ反映
+        Composition.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(CompositionViewModel.DurationSeconds) or nameof(CompositionViewModel.FrameRate)
+                && Composition.Model is { } comp)
+            {
+                Timeline.SetComposition(comp);
+                RequestPreview(Timeline.CurrentTimeSeconds);
+            }
+        };
     }
 
     public ProjectViewModel Project { get; }
@@ -188,12 +205,20 @@ public partial class MainViewModel : ObservableObject
     public IRelayCommand ResetWorkspaceCommand { get; }
     public IRelayCommand SaveWorkspaceCommand { get; }
     public IRelayCommand OpenWorkspaceCommand { get; }
+    public IRelayCommand ImportVideoCommand { get; }
+    public IRelayCommand ImportAudioCommand { get; }
 
     /// <summary>ワークスペース保存のダイアログ表示をビューへ依頼する。</summary>
     public event EventHandler? SaveWorkspaceRequested;
 
     /// <summary>ワークスペース読み込みのダイアログ表示をビューへ依頼する。</summary>
     public event EventHandler? OpenWorkspaceRequested;
+
+    /// <summary>動画レイヤー追加のダイアログ表示をビューへ依頼する。</summary>
+    public event EventHandler? ImportVideoRequested;
+
+    /// <summary>音声レイヤー追加のダイアログ表示をビューへ依頼する。</summary>
+    public event EventHandler? ImportAudioRequested;
 
     /// <summary>ドッキングレイアウト (DockControl へバインドする)。</summary>
     public IRootDock? Layout
@@ -324,6 +349,21 @@ public partial class MainViewModel : ObservableObject
     {
         var comp = CreateDefaultComposition();
         _project.ActiveComposition = comp;
+        ActivateComposition(comp);
+        Project.ReplaceProject(_project);
+        Project.SelectComposition(comp);
+    }
+
+    /// <summary>指定コンポジションをアクティブ化して全パネルを付け替える。</summary>
+    private void SwitchToComposition(Composition comp)
+    {
+        if (comp == _project.ActiveComposition) return;
+        _project.ActiveComposition = comp;
+        ActivateComposition(comp);
+    }
+
+    private void ActivateComposition(Composition comp)
+    {
         Composition.SetComposition(comp);
         Timeline.SetComposition(comp);
         _timeline?.Dispose();
@@ -333,6 +373,7 @@ public partial class MainViewModel : ObservableObject
         GraphEditor.BindLayer(Composition.SelectedLayer);
         Inspector.SelectedLayer = null;
         InitializeMediaCache(comp);
+        RequestPreview(Timeline.CurrentTimeSeconds);
     }
 
     private void OnAddImageLayer()
@@ -415,6 +456,57 @@ public partial class MainViewModel : ObservableObject
         if (comp == null || selected == null) return;
         var index = comp.Layers.IndexOf(selected.Model);
         _commandHistory.Execute(new RemoveLayerCommand(comp, selected.Model, index));
+        RefreshAfterModelChange();
+    }
+
+    /// <summary>タイムライン上でのキーフレーム移動確定 (同一時刻の全キーをまとめて移動)。</summary>
+    private void OnKeyframesMoveCommitted(object? sender, KeyframesMoveEventArgs e)
+    {
+        var commands = new List<IUndoCommand>();
+        foreach (var curve in e.Layer.Animation.Curves.Values)
+        {
+            if (!curve.Keys.Any(k => k.Time == e.OldTime)) continue;
+            var key = curve.Keys.First(k => k.Time == e.OldTime);
+            commands.Add(KeyframeCommand.Move(curve, key, key with { Time = e.NewTime }));
+        }
+
+        if (e.Layer is ShapeLayer shape)
+        {
+            var pathKey = shape.PathKeyframes.FirstOrDefault(k => k.Time == e.OldTime);
+            if (pathKey != null)
+            {
+                commands.Add(PathDataKeyframeCommand.Remove(shape, pathKey));
+                commands.Add(PathDataKeyframeCommand.Add(shape, new PathDataKeyframe(e.NewTime, pathKey.PathData)));
+            }
+        }
+
+        if (commands.Count == 0) return;
+        _commandHistory.Execute(new BatchCommand("キーフレームを移動", commands));
+        RefreshAfterModelChange();
+    }
+
+    /// <summary>タイムライン上でのキーフレーム削除要求 (同一時刻の全キーをまとめて削除)。</summary>
+    private void OnKeyframesDeleteRequested(object? sender, KeyframesDeleteEventArgs e)
+    {
+        var commands = new List<IUndoCommand>();
+        foreach (var curve in e.Layer.Animation.Curves.Values)
+        {
+            if (!curve.Keys.Any(k => k.Time == e.Time)) continue;
+            var key = curve.Keys.First(k => k.Time == e.Time);
+            commands.Add(KeyframeCommand.Remove(curve, key));
+        }
+
+        if (e.Layer is ShapeLayer shape)
+        {
+            var pathKey = shape.PathKeyframes.FirstOrDefault(k => k.Time == e.Time);
+            if (pathKey != null)
+            {
+                commands.Add(PathDataKeyframeCommand.Remove(shape, pathKey));
+            }
+        }
+
+        if (commands.Count == 0) return;
+        _commandHistory.Execute(new BatchCommand("キーフレームを削除", commands));
         RefreshAfterModelChange();
     }
 
@@ -1054,6 +1146,82 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>動画ファイルをインポートして新しい VideoLayer を作成する。</summary>
+    public void ImportVideo(string filePath)
+    {
+        var comp = Composition.ActiveComposition;
+        if (comp == null || string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+
+        try
+        {
+            using var decoder = new FFmpegDecoder(filePath);
+            var info = decoder.GetInfo();
+
+            var media = new VideoMediaSource(
+                id: "media_" + System.Guid.NewGuid().ToString("N").Substring(0, 8),
+                name: System.IO.Path.GetFileName(filePath),
+                filePath: filePath,
+                pixelWidth: info.Width,
+                pixelHeight: info.Height,
+                frameRate: info.FrameRate,
+                duration: info.Duration);
+            _project.AddMedia(media);
+
+            var layer = new VideoLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), System.IO.Path.GetFileNameWithoutExtension(filePath))
+            {
+                MediaId = media.Id,
+                Media = media,
+                EndTime = comp.Duration < info.Duration ? comp.Duration : info.Duration,
+            };
+            layer.Transform.Position = ComputeNewLayerPosition(comp, layer);
+
+            _commandHistory.Execute(new AddLayerCommand(comp, layer));
+            RefreshAfterModelChange(layer);
+            InitializeMediaCache(comp);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"動画の読み込みに失敗しました: {ex.Message}");
+        }
+    }
+
+    /// <summary>音声ファイルをインポートして新しい AudioLayer を作成する。</summary>
+    public void ImportAudio(string filePath)
+    {
+        var comp = Composition.ActiveComposition;
+        if (comp == null || string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+
+        try
+        {
+            using var decoder = new FFmpegDecoder(filePath);
+            var info = decoder.GetInfo();
+
+            var media = new AudioMediaSource(
+                id: "media_" + System.Guid.NewGuid().ToString("N").Substring(0, 8),
+                name: System.IO.Path.GetFileName(filePath),
+                filePath: filePath,
+                sampleRate: info.SampleRate > 0 ? info.SampleRate : 44100,
+                channels: info.Channels > 0 ? info.Channels : 2,
+                duration: info.Duration);
+            _project.AddMedia(media);
+
+            var layer = new AudioLayer("layer_" + System.Guid.NewGuid().ToString("N").Substring(0, 8), System.IO.Path.GetFileNameWithoutExtension(filePath))
+            {
+                MediaId = media.Id,
+                Media = media,
+                EndTime = comp.Duration < info.Duration ? comp.Duration : info.Duration,
+            };
+
+            _commandHistory.Execute(new AddLayerCommand(comp, layer));
+            RefreshAfterModelChange(layer);
+            InitializeMediaCache(comp);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"音声の読み込みに失敗しました: {ex.Message}");
+        }
+    }
+
     /// <summary>画像ファイルをインポートして新しいImageLayerを作成する。</summary>
     public void ImportImage(string filePath)
     {
@@ -1112,6 +1280,21 @@ public partial class ProjectViewModel : ObservableObject
 
     public Project Model => _project;
 
+    /// <summary>開いたプロジェクトへ差し替えて一覧を作り直す。</summary>
+    public void ReplaceProject(Project project)
+    {
+        _project = project;
+        Name = project.Name;
+        Compositions.Clear();
+        foreach (var c in _project.Compositions) Compositions.Add(new CompositionViewModelWrapper(c));
+        OnPropertyChanged(nameof(MediaSources));
+
+        // アクティブコンポジションを選択状態へ反映 (切替イベントは発火させない)。
+        var active = project.ActiveComposition;
+        _selectedComposition = Compositions.FirstOrDefault(c => c.Model == active);
+        OnPropertyChanged(nameof(SelectedComposition));
+    }
+
     /// <summary>プロジェクトパネルからの新規コンポジション要求 (MainViewModel が処理する)。</summary>
     public event Action? NewCompositionRequested;
 
@@ -1122,14 +1305,29 @@ public partial class ProjectViewModel : ObservableObject
 
     public void RaiseImageImported(string filePath) => ImageImportRequested?.Invoke(filePath);
 
-    /// <summary>開いたプロジェクトへ差し替えて一覧を作り直す。</summary>
-    public void ReplaceProject(Project project)
+    /// <summary>アクティブコンポジションの切替要求 (MainViewModel が処理する)。</summary>
+    public event Action<MotionStudio.Core.Composition>? SwitchCompositionRequested;
+
+    private CompositionViewModelWrapper? _selectedComposition;
+
+    /// <summary>選択中のコンポジション (プロジェクトパネルのセレクター)。</summary>
+    public CompositionViewModelWrapper? SelectedComposition
     {
-        _project = project;
-        Name = project.Name;
-        Compositions.Clear();
-        foreach (var c in _project.Compositions) Compositions.Add(new CompositionViewModelWrapper(c));
-        OnPropertyChanged(nameof(MediaSources));
+        get => _selectedComposition;
+        set
+        {
+            if (SetProperty(ref _selectedComposition, value) && value != null)
+            {
+                SwitchCompositionRequested?.Invoke(value.Model);
+            }
+        }
+    }
+
+    /// <summary>イベントを発火せずに選択状態だけを更新する。</summary>
+    public void SelectComposition(MotionStudio.Core.Composition composition)
+    {
+        _selectedComposition = Compositions.FirstOrDefault(c => c.Model == composition);
+        OnPropertyChanged(nameof(SelectedComposition));
     }
 
     [ObservableProperty] private string _name = string.Empty;

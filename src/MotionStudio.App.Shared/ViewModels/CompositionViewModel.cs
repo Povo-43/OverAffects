@@ -263,7 +263,7 @@ public partial class LayerViewModel : ObservableObject
         OpacityCurve = model.Animation.Curves.GetValueOrDefault("Transform.Opacity", new AnimationCurve());
 
         foreach (var effect in model.Effects)
-            Effects.Add(new EffectViewModel(effect));
+            CreateEffectViewModel(effect);
     }
 
     public string Id => Model.Id;
@@ -279,7 +279,17 @@ public partial class LayerViewModel : ObservableObject
         get => Model.Enabled;
         set { Model.Enabled = value; OnPropertyChanged(); }
     }
-    public bool IsLocked => Model.IsLocked;
+
+    public bool IsLocked
+    {
+        get => Model.IsLocked;
+        set
+        {
+            Model.Flags = value ? Model.Flags | LayerFlags.Locked : Model.Flags & ~LayerFlags.Locked;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsLocked));
+        }
+    }
 
     public float Opacity
     {
@@ -462,6 +472,7 @@ public partial class LayerViewModel : ObservableObject
     {
         switch (propertyKey)
         {
+            case "Layer.Name": Name = value; break;
             case "Text.Content": TextContent = value; break;
             case "Text.FontSize": if (TryParseFloat(value, out var fontSize)) TextFontSize = fontSize; break;
             case "Text.FillColor": TextFillColor = value; break;
@@ -486,6 +497,7 @@ public partial class LayerViewModel : ObservableObject
     /// <summary>名前経由でレイヤー固有プロパティの現在値を取得する (Undo スナップショット用)。</summary>
     public string GetNamedProperty(string propertyKey) => propertyKey switch
     {
+        "Layer.Name" => Name,
         "Text.Content" => TextContent,
         "Text.FontSize" => TextFontSize.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         "Text.FillColor" => TextFillColor,
@@ -517,10 +529,18 @@ public partial class LayerViewModel : ObservableObject
     // エフェクト一覧
     public ObservableCollection<EffectViewModel> Effects { get; } = new();
 
+    private void CreateEffectViewModel(Effect effect)
+    {
+        var vm = new EffectViewModel(effect);
+        // パラメータ変更をプレビュー再描画へ伝える (全プロパティ変更として通知)。
+        vm.Changed += () => OnPropertyChanged(string.Empty);
+        Effects.Add(vm);
+    }
+
     public void AddEffect(Effect effect)
     {
         Model.Effects.Add(effect);
-        Effects.Add(new EffectViewModel(effect));
+        CreateEffectViewModel(effect);
     }
 
     public void RemoveEffect(Effect effect)
@@ -544,15 +564,64 @@ public partial class LayerViewModel : ObservableObject
     }
 }
 
-public sealed class EffectViewModel
+public sealed class EffectViewModel : ObservableObject
 {
-    public EffectViewModel(Effect effect) => Model = effect;
+    public EffectViewModel(Effect effect)
+    {
+        Model = effect;
+        foreach (var parameter in effect.Parameters)
+        {
+            Parameters.Add(new EffectParameterViewModel(parameter, () => Changed?.Invoke()));
+        }
+    }
+
     public Effect Model { get; }
     public string Name => Model.Name;
+    public bool HasParameters => Parameters.Count > 0;
+
+    public ObservableCollection<EffectParameterViewModel> Parameters { get; } = new();
+
+    /// <summary>パラメータが変更された (プレビュー再描画とモデル変更通知のトリガー)。</summary>
+    public event Action? Changed;
+
     public bool Enabled
     {
         get => Model.Enabled;
-        set => Model.Enabled = value;
+        set { Model.Enabled = value; OnPropertyChanged(); Changed?.Invoke(); }
+    }
+}
+
+/// <summary>エフェクトパラメータ 1 つ分の表示モデル (SliderInput にバインドする)。</summary>
+public sealed class EffectParameterViewModel : ObservableObject
+{
+    private readonly EffectParameter _model;
+    private readonly Action _notifyChanged;
+
+    public EffectParameterViewModel(EffectParameter model, Action notifyChanged)
+    {
+        _model = model;
+        _notifyChanged = notifyChanged;
+    }
+
+    public string DisplayName => _model.DisplayName;
+    public double Min => _model.Min;
+    public double Max => _model.Max;
+
+    public double Increment
+        => _model.ParameterType == ParameterType.Int ? 1 : System.Math.Max((Max - Min) / 200.0, 0.001);
+
+    public string FormatString => _model.ParameterType == ParameterType.Int ? "0" : "0.###";
+
+    public double Value
+    {
+        get => _model.Value;
+        set
+        {
+            if (System.Math.Abs(_model.Value - value) < 1e-6) return;
+            _model.Value = (float)value;
+            OnPropertyChanged();
+            _notifyChanged();
+        }
     }
 }
 

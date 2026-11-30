@@ -18,6 +18,7 @@ public partial class InspectorPanel : UserControl
     private InspectorViewModel? _vm;
     private string? _pendingTextContent;
     private string? _pendingPathData;
+    private string? _pendingLayerName;
     private string? _pendingShapeType;
 
     public InspectorPanel()
@@ -32,6 +33,12 @@ public partial class InspectorPanel : UserControl
         {
             contentBox.GotFocus += OnTextContentGotFocus;
             contentBox.LostFocus += OnTextContentLostFocus;
+        }
+
+        if (this.Get<TextBox>("LayerNameBox") is { } nameBox)
+        {
+            nameBox.GotFocus += OnLayerNameGotFocus;
+            nameBox.LostFocus += OnLayerNameLostFocus;
         }
 
         if (this.Get<TextBox>("PathDataBox") is { } pathDataBox)
@@ -61,6 +68,7 @@ public partial class InspectorPanel : UserControl
             _vm = DataContext as InspectorViewModel;
             _pendingTextContent = null;
             _pendingPathData = null;
+            _pendingLayerName = null;
             _pendingShapeType = null;
         };
     }
@@ -94,6 +102,23 @@ public partial class InspectorPanel : UserControl
         _pendingTextContent = null;
         if (oldValue == null) return;
         _vm.CommitNamedProperty("Text.Content", oldValue, _vm.SelectedLayer?.TextContent ?? string.Empty);
+    }
+
+    // ---- レイヤー名 ----
+
+    private void OnLayerNameGotFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedLayer == null) return;
+        _pendingLayerName = _vm.SelectedLayer.Name;
+    }
+
+    private void OnLayerNameLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        var oldValue = _pendingLayerName;
+        _pendingLayerName = null;
+        if (oldValue == null) return;
+        _vm.CommitNamedProperty("Layer.Name", oldValue, _vm.SelectedLayer?.Name ?? string.Empty);
     }
 
     // ---- シェイプのパスデータ (SVG) ----

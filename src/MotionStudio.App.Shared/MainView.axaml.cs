@@ -95,6 +95,45 @@ public partial class MainView : UserControl
 
         viewModel.SaveWorkspaceRequested += async (_, _) => await SaveWorkspaceAsync(viewModel);
         viewModel.OpenWorkspaceRequested += async (_, _) => await OpenWorkspaceAsync(viewModel);
+        viewModel.ImportVideoRequested += async (_, _) => await ImportMediaAsync(viewModel, isVideo: true);
+        viewModel.ImportAudioRequested += async (_, _) => await ImportMediaAsync(viewModel, isVideo: false);
+    }
+
+    private async Task ImportMediaAsync(MainViewModel viewModel, bool isVideo)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel?.StorageProvider is not { } storage) return;
+
+        try
+        {
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = isVideo ? "動画を選択" : "音声を選択",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    isVideo
+                        ? new FilePickerFileType("動画ファイル") { Patterns = new[] { "*.mp4", "*.mov", "*.mkv", "*.webm", "*.avi" } }
+                        : new FilePickerFileType("音声ファイル") { Patterns = new[] { "*.mp3", "*.wav", "*.aac", "*.ogg", "*.m4a", "*.flac" } },
+                    FilePickerFileTypes.All,
+                },
+            });
+
+            if (files.Count == 0) return;
+            var path = files[0].Path.LocalPath;
+            if (isVideo)
+            {
+                viewModel.ImportVideo(path);
+            }
+            else
+            {
+                viewModel.ImportAudio(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"メディア読み込みに失敗: {ex}");
+        }
     }
 
     private async Task SaveWorkspaceAsync(MainViewModel viewModel)
