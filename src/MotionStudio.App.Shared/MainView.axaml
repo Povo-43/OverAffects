@@ -49,8 +49,9 @@
                 <MenuItem Command="{Binding AddNullLayerCommand}" Header="ヌルレイヤーを追加" />
                 <MenuItem Command="{Binding AddAdjustmentLayerCommand}" Header="調整レイヤーを追加" />
                 <Separator />
-                <MenuItem Command="{Binding BringForwardCommand}" Header="前面へ移動" HotKey="Ctrl+]" />
-                <MenuItem Command="{Binding SendBackwardCommand}" Header="背面へ移動" HotKey="Ctrl+[" />
+                <!-- ] / [ は KeyGesture (HotKey / InputGesture) でパースできないため KeyDown ハンドラで処理する -->
+                <MenuItem Command="{Binding BringForwardCommand}" Header="前面へ移動 (Ctrl+])" />
+                <MenuItem Command="{Binding SendBackwardCommand}" Header="背面へ移動 (Ctrl+[)" />
                 <Separator />
                 <MenuItem Command="{Binding Timeline.DuplicateSelectedCommand}" Header="選択レイヤーを複製" HotKey="Ctrl+D" />
                 <MenuItem Command="{Binding Timeline.SplitSelectedCommand}" Header="再生ヘッドで分割" HotKey="Ctrl+Shift+D" />

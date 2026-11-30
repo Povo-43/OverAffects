@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using MotionStudio.App.Docking;
@@ -17,6 +19,8 @@ namespace MotionStudio.App;
 /// </summary>
 public partial class MainView : UserControl
 {
+    private MainViewModel? _viewModel;
+
     public MainView()
     {
         AvaloniaXamlLoader.Load(this);
@@ -35,8 +39,57 @@ public partial class MainView : UserControl
         };
     }
 
+    /// <inheritdoc />
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+
+        // Ctrl+] / Ctrl+[ は KeyGesture としてパースできないためここで処理する。
+        if (TopLevel.GetTopLevel(this) is { } topLevel)
+        {
+            topLevel.KeyDown += OnTopLevelKeyDown;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is { } topLevel)
+        {
+            topLevel.KeyDown -= OnTopLevelKeyDown;
+        }
+
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnTopLevelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel == null) return;
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        if (e.Key is not (Key.OemCloseBrackets or Key.OemOpenBrackets)) return;
+
+        // テキスト入力中の [ ] はショートカットにしない。
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
+        {
+            return;
+        }
+
+        if (e.Key == Key.OemCloseBrackets && _viewModel.BringForwardCommand.CanExecute(null))
+        {
+            _viewModel.BringForwardCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.OemOpenBrackets && _viewModel.SendBackwardCommand.CanExecute(null))
+        {
+            _viewModel.SendBackwardCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
     private void HookViewModel(MainViewModel viewModel)
     {
+        _viewModel = viewModel;
+
         // ドッキングパネルのビュー解決 (Id → パネルビュー)
         this.DataTemplates.Add(new DockPanelLocator());
 
