@@ -18,6 +18,7 @@ using MotionStudio.Storage;
 using MotionStudio.App.Docking;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using MotionStudio.Core.Paths;
 using SkiaSharp;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -653,6 +654,13 @@ public partial class MainViewModel : ObservableObject
         var layerVm = Composition.SelectedLayer;
         if (layerVm == null) return;
 
+        // シェイプのパスモーフィングキー (プロパティカーブではなくパスデータのキー)
+        if (propertyPath == "Shape.PathData")
+        {
+            TogglePathKeyframe(layerVm.Model as ShapeLayer);
+            return;
+        }
+
         var layer = layerVm.Model;
         var time = Time.FromSeconds(Timeline.CurrentTimeSeconds);
         var animation = layer.Animation;
@@ -680,6 +688,27 @@ public partial class MainViewModel : ObservableObject
         RequestPreview(Timeline.CurrentTimeSeconds);
         Timeline.RefreshLayers();
         Inspector.RefreshKeyStates();
+    }
+
+    /// <summary>再生ヘッド位置でパス (SVG) キーフレームを追加/削除する。</summary>
+    private void TogglePathKeyframe(ShapeLayer? shape)
+    {
+        if (shape == null) return;
+
+        var time = Time.FromSeconds(Timeline.CurrentTimeSeconds);
+        var existing = shape.PathKeyframes.FirstOrDefault(k => k.Time == time);
+
+        if (existing != null)
+        {
+            _commandHistory.Execute(PathDataKeyframeCommand.Remove(shape, existing));
+        }
+        else
+        {
+            // 現在の (静的な) パスデータをキーにする。
+            _commandHistory.Execute(PathDataKeyframeCommand.Add(shape, new PathDataKeyframe(time, shape.PathData)));
+        }
+
+        RefreshAfterModelChange(shape);
     }
 
     private static AnimationCurve CreateCurve(PropertyAnimation animation, string propertyPath)

@@ -445,6 +445,7 @@ public partial class InspectorViewModel : ObservableObject
     public bool AnchorXHasKey => HasKey("Transform.AnchorPoint.X");
     public bool AnchorYHasKey => HasKey("Transform.AnchorPoint.Y");
     public bool OpacityHasKey => HasKey("Transform.Opacity");
+    public bool PathHasKey => HasPathKey();
 
     partial void OnPlayheadSecondsChanged(double value)
     {
@@ -575,6 +576,13 @@ public partial class InspectorViewModel : ObservableObject
         return curve.Keys.Any(k => k.Time == time);
     }
 
+    private bool HasPathKey()
+    {
+        if (SelectedLayer?.Model is not MotionStudio.Core.Layers.ShapeLayer shape) return false;
+        var time = Time.FromSeconds(PlayheadSeconds);
+        return shape.PathKeyframes.Any(k => k.Time == time);
+    }
+
     private void NotifyKeyStates()
     {
         OnPropertyChanged(nameof(PositionXHasKey));
@@ -585,5 +593,6 @@ public partial class InspectorViewModel : ObservableObject
         OnPropertyChanged(nameof(AnchorXHasKey));
         OnPropertyChanged(nameof(AnchorYHasKey));
         OnPropertyChanged(nameof(OpacityHasKey));
+        OnPropertyChanged(nameof(PathHasKey));
     }
 }

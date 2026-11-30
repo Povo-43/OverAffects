@@ -44,8 +44,16 @@ public class ProjectArchiveTests
             SizeX = 100,
             SizeY = 60,
         };
+        var pathShape = new ShapeLayer("layer_path", "Morph")
+        {
+            ShapeType = ShapeType.Path,
+            PathData = "M 0 0 L 120 80 Z",
+        };
+        pathShape.PathKeyframes.Add(new MotionStudio.Core.Paths.PathDataKeyframe(Time.Zero, "M 0 0 L 120 80 Z"));
+        pathShape.PathKeyframes.Add(new MotionStudio.Core.Paths.PathDataKeyframe(Time.FromSeconds(2), "M 40 40 C 80 0 160 0 200 80 Z"));
         composition.AddLayer(text);
         composition.AddLayer(shape);
+        composition.AddLayer(pathShape);
 
         var path = Path.Combine(Path.GetTempPath(), $"overaffects-test-{Guid.NewGuid():N}.oaffects");
         try
@@ -64,7 +72,7 @@ public class ProjectArchiveTests
                 Assert.Equal("RoundTrip", loaded.Name);
                 var loadedComposition = Assert.Single(loaded.Compositions);
                 Assert.Equal("Main Comp", loadedComposition.Name);
-                Assert.Equal(2, loadedComposition.Layers.Count);
+                Assert.Equal(3, loadedComposition.Layers.Count);
 
                 var loadedText = Assert.IsType<TextLayer>(loadedComposition.Layers[0]);
                 Assert.Equal("OverAffects", loadedText.Content);
@@ -78,6 +86,13 @@ public class ProjectArchiveTests
                 var loadedShape = Assert.IsType<ShapeLayer>(loadedComposition.Layers[1]);
                 Assert.Equal(ShapeType.Ellipse, loadedShape.ShapeType);
                 Assert.Equal(100f, loadedShape.SizeX);
+
+                var loadedPathShape = Assert.IsType<ShapeLayer>(loadedComposition.Layers[2]);
+                Assert.Equal(ShapeType.Path, loadedPathShape.ShapeType);
+                Assert.Equal("M 0 0 L 120 80 Z", loadedPathShape.PathData);
+                Assert.Equal(2, loadedPathShape.PathKeyframes.Count);
+                Assert.Equal(Time.FromSeconds(2), loadedPathShape.PathKeyframes[1].Time);
+                Assert.Contains("C 80 0", loadedPathShape.PathKeyframes[1].PathData);
             }
         }
         finally

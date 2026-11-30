@@ -17,6 +17,7 @@ public partial class InspectorPanel : UserControl
 {
     private InspectorViewModel? _vm;
     private string? _pendingTextContent;
+    private string? _pendingPathData;
     private string? _pendingShapeType;
 
     public InspectorPanel()
@@ -33,6 +34,12 @@ public partial class InspectorPanel : UserControl
             contentBox.LostFocus += OnTextContentLostFocus;
         }
 
+        if (this.Get<TextBox>("PathDataBox") is { } pathDataBox)
+        {
+            pathDataBox.GotFocus += OnPathDataGotFocus;
+            pathDataBox.LostFocus += OnPathDataLostFocus;
+        }
+
         if (this.Get<ComboBox>("ShapeTypeBox") is { } shapeTypeBox)
         {
             shapeTypeBox.DropDownOpened += OnShapeTypeDropDownOpened;
@@ -44,10 +51,16 @@ public partial class InspectorPanel : UserControl
             replaceImageButton.Click += OnReplaceImageClick;
         }
 
+        if (this.Get<Button>("ImportSvgPathButton") is { } importSvgButton)
+        {
+            importSvgButton.Click += OnImportSvgPathClick;
+        }
+
         DataContextChanged += (_, _) =>
         {
             _vm = DataContext as InspectorViewModel;
             _pendingTextContent = null;
+            _pendingPathData = null;
             _pendingShapeType = null;
         };
     }
@@ -81,6 +94,74 @@ public partial class InspectorPanel : UserControl
         _pendingTextContent = null;
         if (oldValue == null) return;
         _vm.CommitNamedProperty("Text.Content", oldValue, _vm.SelectedLayer?.TextContent ?? string.Empty);
+    }
+
+    // ---- シェイプのパスデータ (SVG) ----
+
+    private void OnPathDataGotFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedLayer == null) return;
+        _pendingPathData = _vm.SelectedLayer.ShapePathData;
+    }
+
+    private void OnPathDataLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        var oldValue = _pendingPathData;
+        _pendingPathData = null;
+        if (oldValue == null) return;
+        _vm.CommitNamedProperty("Shape.PathData", oldValue, _vm.SelectedLayer?.ShapePathData ?? string.Empty);
+    }
+
+    /// <summary>SVG ファイルから最初の path 要素の d 属性を読み込む。</summary>
+    private async void OnImportSvgPathClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedLayer == null) return;
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel?.StorageProvider is not { } provider) return;
+
+        try
+        {
+            var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "SVG を読み込む",
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("SVG ファイル") { Patterns = new[] { "*.svg" } },
+                    FilePickerFileTypes.All,
+                },
+                AllowMultiple = false,
+            });
+
+            if (files.Count < 1) return;
+
+            var text = await System.IO.File.ReadAllTextAsync(files[0].Path.LocalPath);
+            var pathData = ExtractFirstPathData(text);
+            if (string.IsNullOrEmpty(pathData))
+            {
+                System.Diagnostics.Debug.WriteLine("SVG 内に path 要素が見つかりませんでした。");
+                return;
+            }
+
+            var oldValue = _vm.SelectedLayer.ShapePathData;
+            if (oldValue == pathData) return;
+            _vm.CommitNamedProperty("Shape.PathData", oldValue, pathData);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"SVG の読み込みに失敗しました: {ex.Message}");
+        }
+    }
+
+    /// <summary>SVG テキストから最初の &lt;path d="..."&gt; の d 属性を取り出す。</summary>
+    private static string? ExtractFirstPathData(string svgText)
+    {
+        // 軽量な抽出: <path ... d="..."> の d 属性を正規表現で探す。
+        var match = System.Text.RegularExpressions.Regex.Match(
+            svgText,
+            @"<path\b[^>]*?\bd\s*=\s*[""']([^""']+)[""']",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+        return match.Success ? System.Net.WebUtility.HtmlDecode(match.Groups[1].Value).Trim() : null;
     }
 
     // ---- 図形種別 ----

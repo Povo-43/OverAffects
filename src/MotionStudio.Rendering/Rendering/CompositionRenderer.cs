@@ -5,6 +5,7 @@ using MotionStudio.Core.Animation;
 using MotionStudio.Core.Effects;
 using MotionStudio.Core.Layers;
 using MotionStudio.Core.Media;
+using MotionStudio.Core.Paths;
 using MotionStudio.Rendering.Abstractions;
 
 using SkiaSharp;
@@ -188,7 +189,7 @@ public sealed class CompositionRenderer : IDisposable
                 DrawTextLayer(canvas, (TextLayer)layer, paint);
                 break;
             case LayerType.Shape:
-                DrawShapeLayer(canvas, (ShapeLayer)layer, paint);
+                DrawShapeLayer(canvas, (ShapeLayer)layer, time, paint);
                 break;
             case LayerType.Solid:
                 DrawSolidLayer(canvas, (SolidLayer)layer, paint);
@@ -342,8 +343,15 @@ public sealed class CompositionRenderer : IDisposable
         }
     }
 
-    private void DrawShapeLayer(SKCanvas canvas, ShapeLayer layer, SKPaint paint)
+    private void DrawShapeLayer(SKCanvas canvas, ShapeLayer layer, Time time, SKPaint paint)
     {
+        // Path 形状は SVG パスデータ (キーフレーム間はモーフィング) で描画する。
+        if (layer.ShapeType == ShapeType.Path)
+        {
+            DrawPathShape(canvas, layer, layer.GetPathGeometryAt(time), paint);
+            return;
+        }
+
         var sizeX = layer.SizeX;
         var sizeY = layer.SizeY;
         var rect = new SKRect(0, 0, sizeX, sizeY);
@@ -397,6 +405,42 @@ public sealed class CompositionRenderer : IDisposable
                 }
                 paint.Style = SKPaintStyle.Fill;
             }
+        }
+    }
+
+    /// <summary>Path 形状 (評価済みパス点列) を塗り/ストローク付きで描画する。</summary>
+    private void DrawPathShape(SKCanvas canvas, ShapeLayer layer, PathGeometrySnapshot snapshot, SKPaint paint)
+    {
+        if (snapshot.Points.Count == 0) return;
+
+        using var path = new SKPath { FillType = SKPathFillType.EvenOdd };
+        path.MoveTo(snapshot.Points[0].X, snapshot.Points[0].Y);
+        for (var i = 1; i < snapshot.Points.Count; i++)
+        {
+            path.LineTo(snapshot.Points[i].X, snapshot.Points[i].Y);
+        }
+        if (snapshot.IsClosed)
+        {
+            path.Close();
+        }
+
+        // 塗りつぶし。
+        if (SKColor.Parse(layer.FillColor) is { } fillColor)
+        {
+            paint.Color = fillColor;
+            paint.Style = SKPaintStyle.Fill;
+            canvas.DrawPath(path, paint);
+        }
+
+        // ストローク。
+        if (!string.IsNullOrEmpty(layer.StrokeColor) && layer.StrokeWidth > 0
+            && SKColor.Parse(layer.StrokeColor) is { } strokeColor)
+        {
+            paint.Color = strokeColor;
+            paint.StrokeWidth = layer.StrokeWidth;
+            paint.Style = SKPaintStyle.Stroke;
+            canvas.DrawPath(path, paint);
+            paint.Style = SKPaintStyle.Fill;
         }
     }
 

@@ -340,6 +340,7 @@ public partial class LayerViewModel : ObservableObject
 
     public bool IsText => Model is TextLayer;
     public bool IsShape => Model is ShapeLayer;
+    public bool IsPathShape => Model is ShapeLayer { ShapeType: ShapeType.Path };
     public bool IsSolid => Model is SolidLayer;
     public bool IsImage => Model is ImageLayer;
     public bool IsVideo => Model is VideoLayer;
@@ -388,7 +389,15 @@ public partial class LayerViewModel : ObservableObject
     public string ShapeTypeName
     {
         get => Model is ShapeLayer s ? s.ShapeType.ToString() : ShapeType.Rectangle.ToString();
-        set { if (Model is ShapeLayer s && Enum.TryParse<ShapeType>(value, out var type)) { s.ShapeType = type; OnPropertyChanged(); } }
+        set
+        {
+            if (Model is ShapeLayer s && Enum.TryParse<ShapeType>(value, out var type))
+            {
+                s.ShapeType = type;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsPathShape));
+            }
+        }
     }
     public string ShapeFillColor
     {
@@ -419,6 +428,13 @@ public partial class LayerViewModel : ObservableObject
     {
         get => Model is ShapeLayer s ? s.CornerRadius : 0f;
         set { if (Model is ShapeLayer s) { s.CornerRadius = MathF.Max(0f, value); OnPropertyChanged(); } }
+    }
+
+    /// <summary>Path 形状の SVG パスデータ (d 属性)。</summary>
+    public string ShapePathData
+    {
+        get => Model is ShapeLayer s ? s.PathData : string.Empty;
+        set { if (Model is ShapeLayer s) { s.PathData = value; OnPropertyChanged(); } }
     }
 
     // 単色レイヤー
@@ -459,6 +475,7 @@ public partial class LayerViewModel : ObservableObject
             case "Shape.SizeX": if (TryParseFloat(value, out var sizeX)) ShapeSizeX = sizeX; break;
             case "Shape.SizeY": if (TryParseFloat(value, out var sizeY)) ShapeSizeY = sizeY; break;
             case "Shape.CornerRadius": if (TryParseFloat(value, out var corner)) ShapeCornerRadius = corner; break;
+            case "Shape.PathData": ShapePathData = value; break;
 
             case "Solid.Color": SolidColorHex = value; break;
             case "Solid.Width": if (int.TryParse(value, out var solidWidth)) SolidWidth = solidWidth; break;
@@ -482,6 +499,7 @@ public partial class LayerViewModel : ObservableObject
         "Shape.SizeX" => ShapeSizeX.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         "Shape.SizeY" => ShapeSizeY.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         "Shape.CornerRadius" => ShapeCornerRadius.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        "Shape.PathData" => ShapePathData,
 
         "Solid.Color" => SolidColorHex,
         "Solid.Width" => SolidWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),

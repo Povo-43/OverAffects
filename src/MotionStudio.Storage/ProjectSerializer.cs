@@ -5,6 +5,7 @@ using MotionStudio.Core.Animation;
 using MotionStudio.Core.Effects;
 using MotionStudio.Core.Layers;
 using MotionStudio.Core.Media;
+using MotionStudio.Core.Paths;
 using MotionStudio.Core.Project;
 using MotionStudio.Storage.Dtos;
 using MotionStudio.Storage.Serialization;
@@ -310,6 +311,9 @@ public sealed class ProjectSerializer : IProjectSerializer
                 dto.Properties["sizeX"] = JsonSerializer.SerializeToElement(shapeLayer.SizeX);
                 dto.Properties["sizeY"] = JsonSerializer.SerializeToElement(shapeLayer.SizeY);
                 dto.Properties["cornerRadius"] = JsonSerializer.SerializeToElement(shapeLayer.CornerRadius);
+                dto.Properties["pathData"] = JsonSerializer.SerializeToElement(shapeLayer.PathData);
+                dto.Properties["pathKeyframes"] = JsonSerializer.SerializeToElement(
+                    shapeLayer.PathKeyframes.Select(k => new { time = k.Time.Ticks, data = k.PathData }).ToArray());
                 break;
             case SolidLayer solidLayer:
                 dto.Properties["color"] = JsonSerializer.SerializeToElement(solidLayer.Color);
@@ -450,6 +454,21 @@ public sealed class ProjectSerializer : IProjectSerializer
             case "sizeX": layer.SizeX = kv.Value.GetSingle(); break;
             case "sizeY": layer.SizeY = kv.Value.GetSingle(); break;
             case "cornerRadius": layer.CornerRadius = kv.Value.GetSingle(); break;
+            case "pathData": layer.PathData = kv.Value.GetString() ?? layer.PathData; break;
+            case "pathKeyframes":
+                if (kv.Value.ValueKind == JsonValueKind.Array)
+                {
+                    layer.PathKeyframes.Clear();
+                    foreach (var element in kv.Value.EnumerateArray())
+                    {
+                        long ticks = 0;
+                        var data = string.Empty;
+                        if (element.TryGetProperty("time", out var timeElement)) ticks = timeElement.GetInt64();
+                        if (element.TryGetProperty("data", out var dataElement)) data = dataElement.GetString() ?? string.Empty;
+                        layer.PathKeyframes.Add(new PathDataKeyframe(new Time(ticks), data));
+                    }
+                }
+                break;
         }
     }
 

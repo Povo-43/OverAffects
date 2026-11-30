@@ -210,31 +210,40 @@ public partial class TimelinePanel : UserControl
         // キーフレーム (レイヤー行の中央にダイヤで表示)
         foreach (var item in _vm.TimelineLayers)
         {
+            var keyTimes = new List<MotionStudio.Core.Time>();
             foreach (var curve in item.Layer.Animation.Curves.Values)
             {
-                foreach (var key in curve.Keys)
-                {
-                    if (key.Time < item.Layer.StartTime || key.Time > item.Layer.EndTime) continue;
+                keyTimes.AddRange(curve.Keys.Select(k => k.Time));
+            }
 
-                    var x = key.Time.ToSeconds() * _vm.PixelsPerSecond;
-                    var y = rulerHeight + item.TopPx + TimelineViewModel.RowHeight / 2;
-                    var size = 4.0;
-                    var diamond = new Polygon
+            // シェイプのパスモーフィングキー
+            if (item.Layer is MotionStudio.Core.Layers.ShapeLayer { } shape)
+            {
+                keyTimes.AddRange(shape.PathKeyframes.Select(k => k.Time));
+            }
+
+            foreach (var keyTime in keyTimes.Distinct())
+            {
+                if (keyTime < item.Layer.StartTime || keyTime > item.Layer.EndTime) continue;
+
+                var x = keyTime.ToSeconds() * _vm.PixelsPerSecond;
+                var y = rulerHeight + item.TopPx + TimelineViewModel.RowHeight / 2;
+                var size = 4.0;
+                var diamond = new Polygon
+                {
+                    Points = new Points
                     {
-                        Points = new Points
-                        {
-                            new Point(x, y - size),
-                            new Point(x + size, y),
-                            new Point(x, y + size),
-                            new Point(x - size, y),
-                        },
-                        Fill = new SolidColorBrush(Colors.White),
-                        Stroke = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)),
-                        StrokeThickness = 1,
-                        IsHitTestVisible = false,
-                    };
-                    children.Add(diamond);
-                }
+                        new Point(x, y - size),
+                        new Point(x + size, y),
+                        new Point(x, y + size),
+                        new Point(x - size, y),
+                    },
+                    Fill = new SolidColorBrush(Colors.White),
+                    Stroke = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)),
+                    StrokeThickness = 1,
+                    IsHitTestVisible = false,
+                };
+                children.Add(diamond);
             }
         }
 

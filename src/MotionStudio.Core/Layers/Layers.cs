@@ -3,6 +3,7 @@ namespace MotionStudio.Core.Layers;
 using MotionStudio.Core.Animation;
 using MotionStudio.Core.Effects;
 using MotionStudio.Core.Media;
+using MotionStudio.Core.Paths;
 
 /// <summary>画像レイヤー。</summary>
 public sealed class ImageLayer : Layer
@@ -74,8 +75,18 @@ public sealed class ShapeLayer : Layer
     public float SizeY { get; set; } = 100f;
     public float CornerRadius { get; set; }
 
+    /// <summary>Path 形状の静的な SVG パスデータ (d 属性)。</summary>
+    public string PathData { get; set; } = "M 0 0 L 120 0 L 120 80 Z";
+
+    /// <summary>パスモーフィング用キーフレーム (時刻昇順で維持される)。</summary>
+    public List<PathDataKeyframe> PathKeyframes { get; } = new();
+
     public ShapeLayer(string id, string name) : base(id, name) { }
     public override LayerType Type => LayerType.Shape;
+
+    /// <summary>指定時点でのパス形状を評価する (パスキーフレーム間をモーフィング)。</summary>
+    public PathGeometrySnapshot GetPathGeometryAt(Time time)
+        => PathMorph.Evaluate(PathKeyframes, PathData, time);
 }
 
 public enum ShapeType { Rectangle, Ellipse, Line, Polygon, Path }
