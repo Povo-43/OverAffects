@@ -1119,16 +1119,28 @@ public partial class MainViewModel : ObservableObject
 
             var result = await Task.Run(() =>
             {
+                // 書き出し専用デコーダー (プレビューと競合しない。ファイルは 1 回だけ開く)。
+                FFmpegDecoder? exportVideoDecoder = null;
+                try
+                {
+                    if (videoLayerPath != null)
+                    {
+                        exportVideoDecoder = new FFmpegDecoder(videoLayerPath);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"動画デコーダーの初期化に失敗: {ex.Message}");
+                }
+
                 using var renderer = new CompositionRenderer(
                     videoFrameResolver: (media, t) =>
                     {
-                        // 書き出し専用デコーダー (プレビューと競合しない)。
-                        if (media is VideoMediaSource vms)
+                        if (media is VideoMediaSource && exportVideoDecoder != null)
                         {
                             try
                             {
-                                using var decoder = new FFmpegDecoder(vms.FilePath);
-                                var frame = decoder.DecodeFrame(t);
+                                var frame = exportVideoDecoder.DecodeFrame(t);
                                 if (frame == null || frame.Value.Data.Length == 0) return null;
                                 return Rgb24ToSkImage(frame.Value.Data, frame.Value.Width, frame.Value.Height);
                             }
@@ -1163,6 +1175,8 @@ public partial class MainViewModel : ObservableObject
                 var audioSamplesWritten = 0L;
                 var renderedFrames = 0;
 
+                try
+                {
                 for (var i = 0; i < totalFrames; i++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -1222,9 +1236,14 @@ public partial class MainViewModel : ObservableObject
                     ((IProgress<double>)progress).Report(progressValue);
                     frameTime += frameInterval;
                 }
+                }
+                finally
+                {
+                    // キャンセル時も Flush して途中までの有効な MP4 を残す。
+                    audioDecoder?.Dispose();
+                    encoder.Flush();
+                }
 
-                audioDecoder?.Dispose();
-                encoder.Flush();
                 return renderedFrames;
             });
 
