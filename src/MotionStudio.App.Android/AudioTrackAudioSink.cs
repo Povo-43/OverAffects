@@ -22,7 +22,7 @@ public sealed class AudioTrackAudioSink : IAudioSink
             ? global::Android.Media.ChannelOut.Stereo
             : global::Android.Media.ChannelOut.Mono;
         var minBuffer = global::Android.Media.AudioTrack.GetMinBufferSize(
-            sampleRate, channelMask, global::Android.Media.Encoding.Pcm16Bit);
+            sampleRate, channelMask, global::Android.Media.Encoding.Pcm16bit);
 
         _track = new global::Android.Media.AudioTrack.Builder()
             .SetAudioAttributes(new global::Android.Media.AudioAttributes.Builder()
@@ -30,7 +30,7 @@ public sealed class AudioTrackAudioSink : IAudioSink
                 .SetContentType(global::Android.Media.AudioContentType.Music)
                 .Build())
             .SetAudioFormat(new global::Android.Media.AudioFormat.Builder()
-                .SetEncoding(global::Android.Media.Encoding.Pcm16Bit)
+                .SetEncoding(global::Android.Media.Encoding.Pcm16bit)
                 .SetSampleRate(sampleRate)
                 .SetChannelMask(channelMask)
                 .Build())
@@ -46,7 +46,7 @@ public sealed class AudioTrackAudioSink : IAudioSink
         if (track == null) return;
 
         var pcm = PcmConverter.ToInt16(samples, frameCount * _channels);
-        track.Write(pcm, 0, pcm.Length, global::Android.Media.WriteMode.Block);
+        track.Write(pcm, 0, pcm.Length, global::Android.Media.WriteMode.Blocking);
     }
 
     public void Stop()
