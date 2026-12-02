@@ -114,6 +114,7 @@ jobs:
         run: |
           makensis \
             -DVERSION="$VERSION" \
+            -DOUTDIR="$GITHUB_WORKSPACE" \
             -DPUBLISH_DIR="$GITHUB_WORKSPACE/publish/win-x64" \
             packaging/OverAffects-installer.nsi
 

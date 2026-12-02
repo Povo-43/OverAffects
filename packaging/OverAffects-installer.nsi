@@ -10,8 +10,12 @@
   !define PUBLISH_DIR "publish/win-x64"
 !endif
 
+!ifndef OUTDIR
+  !define OUTDIR "."
+!endif
+
 Name "${APP_NAME} ${VERSION}"
-OutFile "OverAffects_${VERSION}_win-x64-setup.exe"
+OutFile "${OUTDIR}/OverAffects_${VERSION}_win-x64-setup.exe"
 InstallDir "$PROGRAMFILES64\${APP_NAME}"
 RequestExecutionLevel admin
 
