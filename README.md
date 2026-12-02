@@ -76,7 +76,7 @@ dotnet publish src/MotionStudio.App/MotionStudio.App.csproj -c Release -f net10.
 
 タグ `v*` をプッシュすると `release.yml` が実行され、以下を GitHub Release に添付します:
 
-- Windows (win-x64) ビルド実行ファイル
+- Windows (win-x64) インストーラー (.exe)
 - Linux (linux-x64) ビルド実行ファイル
 - Android APK (署名鍵は `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEY_PASSWORD` / `ANDROID_KEY_ALIAS` シークレットを使用)
 - Debian パッケージ (.deb)

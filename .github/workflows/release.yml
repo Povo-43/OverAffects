@@ -105,10 +105,17 @@ jobs:
           cd publish/linux-x64
           zip -qr "../../OverAffects_${{ steps.version.outputs.version }}_linux-x64.zip" .
 
-      - name: Package Windows executable
+      - name: Install NSIS (Windows インストーラー)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+
+      - name: Build Windows インストーラー
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          cd publish/win-x64
-          zip -qr "../../OverAffects_${{ steps.version.outputs.version }}_win-x64.zip" .
+          makensis \
+            -DVERSION="$VERSION" \
+            -DPUBLISH_DIR="$GITHUB_WORKSPACE/publish/win-x64" \
+            packaging/OverAffects-installer.nsi
 
       - name: Build Debian package
         run: |
@@ -177,7 +184,7 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            OverAffects_${{ steps.version.outputs.version }}_win-x64.zip
+            OverAffects_${{ steps.version.outputs.version }}_win-x64-setup.exe
             OverAffects_${{ steps.version.outputs.version }}_linux-x64.zip
             OverAffects_${{ steps.version.outputs.version }}_amd64.deb
             OverAffects_${{ steps.version.outputs.version }}_x86_64.AppImage
